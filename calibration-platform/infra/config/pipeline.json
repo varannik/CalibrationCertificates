@@ -1,0 +1,8 @@
+{
+  "account": "625239230739",
+  "region": "eu-west-2",
+  "repo": "OWNER/calibration-platform",
+  "branch": "main",
+  "connectionArn": "arn:aws:codeconnections:eu-west-2:625239230739:connection/REPLACE-WITH-CONNECTION-ID",
+  "pullRequestChecks": true
+}

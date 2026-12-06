@@ -1,0 +1,18 @@
+{
+  "name": "@calib/authz",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "typecheck": "tsc -p . --noEmit",
+    "validate": "tsx validate.ts",
+    "test": "node --import tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@cedar-policy/cedar-wasm": "4.15.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2"
+  }
+}

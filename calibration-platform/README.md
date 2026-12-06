@@ -1,0 +1,118 @@
+# Calibration platform
+
+Calibration register, certificate vault and audit planning for the Holcim capture and liquefaction plant and the
+Fujairah injection site. It runs on AWS in **eu-west-2 (London)** and is deployed with the AWS CDK. One Makefile drives
+laptops and the pipeline.
+
+| Layer | What runs |
+|---|---|
+| Web | Next.js 16.5 (App Router, standalone server) on ECS Fargate (Graviton), behind an internal ALB, reached only through CloudFront with WAF and a VPC origin |
+| Sign-in | Cognito user pool (Plus plan) federated to Entra ID with SAML; a pre-token Lambda puts `app_roles` and `app_sites` into the token |
+| API | API Gateway HTTP API with a Cognito JWT authorizer, one router Lambda (Node.js 24), Cedar policies in Verified Permissions |
+| Data | Aurora PostgreSQL 17 Serverless v2 through the Data API; append-only history; row-level security per site |
+| Certificates | S3 vault with versioning and Object Lock (compliance mode in prod), malware scanning with GuardDuty, presigned upload and download |
+| Workflows | EventBridge Scheduler in Gulf time: daily due list, weekly audit plan (Step Functions) |
+| AI | Claude Opus 5.5 on Amazon Bedrock in London (`anthropic.claude-opus-5-5`), Bedrock Guardrails, Amazon Polly generative voice |
+| Delivery | AWS CodePipeline built with CDK Pipelines; dev → approval → test → two sign-offs → prod; CodeBuild checks pull requests |
+
+## Layout
+
+```
+Makefile                 every command, for laptops and CodeBuild (make help)
+cdk.json                 CDK app entry and feature flags
+infra/                   CDK app (TypeScript)
+  bin/app.ts             direct deploys: one environment, ten stacks
+  bin/pipeline.ts        the CodePipeline stack
+  config/                dev.json, test.json, prod.json, pipeline.json
+  lib/platform.ts        the ten stacks of one environment (used by app.ts and the pipeline stage)
+  lib/pipeline-stack.ts  CodePipeline, approvals, smoke tests, pull-request checks
+  lib/stacks/            edge, security, network, identity, data, api, ai, workflow, web, observability
+  lib/constructs/        SecureBucket and AppFunction: the shared defaults
+  lib/nag.ts             every cdk-nag acknowledgement, each with a reason
+  test/                  CDK assertions; synth fails on any unacknowledged cdk-nag finding
+services/
+  api/router.ts          the HTTP API: register, calibrations, certificates, approvals, plans, export
+  workers/               migrate, seed, pre-token, due-check, audit-planner, briefing, malware-result
+  shared/                Data API client, Verified Permissions check, planner, CSV, dates
+  test/                  unit tests
+db/
+  migrations/            V001__core.sql, V002__history_and_row_security.sql, V003__sites.sql
+  seed/register.csv      the 126 Holcim instruments
+  tests/                 migrations + append-only + row security on a disposable PostgreSQL (Docker)
+authz/                   Cedar schema, one policy per file, validation and allow/deny tests
+ai/
+  prompts/audit-plan.ts  system prompt, output schema, prompt version
+  evals/                 make ai-eval: fixed scenarios against Bedrock
+web/                     Next.js 16.5 app, Dockerfile, proxy.ts (sign-in check)
+scripts/smoke.sh         post-deploy checks
+docs/adr, docs/runbooks  decisions and what to do when something breaks
+```
+
+## Prerequisites
+
+- Node.js 24 (`nvm use`; the repo has `.nvmrc`), npm 10, Docker, AWS CLI v2, `jq`.
+- AWS credentials for account 625239230739. Pass `PROFILE=<name>` to make, or leave it empty to use the default chain.
+
+## Commands
+
+```bash
+make install                     # npm ci for all workspaces
+make lint test                   # type-check, Cedar validation, all unit and CDK tests
+make db-test                     # migrations and database rules on a throwaway PostgreSQL (Docker)
+make synth ENV=dev               # synthesize; cdk-nag must pass
+make diff ENV=dev
+make deploy ENV=dev              # all ten stacks; prod needs CONFIRM=yes
+make seed ENV=dev SITE=holcim    # load db/seed/register.csv
+make smoke ENV=dev
+make logs ENV=dev F=api          # api, migrate, seed, pre-token, due-check, audit-planner, briefing, malware-result
+make pipeline                    # create the pipeline once; it then updates itself from main
+```
+
+`cdk.context.json` records the availability zones looked up for the account; commit it so pipeline synths need no lookups.
+
+Migrations run automatically on every deploy (a CDK trigger on the data stack); `make db-migrate` and `make db-status`
+run them by hand. Prod takes a cluster snapshot before applying any migration.
+
+## First deployment
+
+1. **Bootstrap** both regions once: `make bootstrap PROFILE=...` (eu-west-2 and us-east-1; CloudFront's WAF and
+   certificates must be in us-east-1).
+2. **Bedrock**: confirm Claude Opus 5.5 is enabled for the account in eu-west-2.
+3. **Deploy dev**: `make deploy ENV=dev`, then `make seed ENV=dev SITE=holcim` and `make smoke ENV=dev`.
+4. **People**: without Entra metadata in the config, create users in the Cognito console and add them to groups
+   `calib.role.<viewer|technician|quality|manager>` and `calib.site.<holcim|fujairah|all>`. With Entra, give the same
+   names as app role values.
+5. **Pipeline**: create a CodeConnections connection to GitHub, put its ARN and `owner/repo` in
+   `infra/config/pipeline.json`, push to `main`, then `make pipeline`.
+
+### Settings in `infra/config/<env>.json`
+
+| Setting | Default | Notes |
+|---|---|---|
+| `domain` | absent | `{ zoneName, hostedZoneId, appHost, authHost }`. Without it the app uses the CloudFront domain and a Cognito prefix domain. |
+| `entraMetadataUrl` | absent | Entra ID SAML federation metadata URL. Without it, users are created in Cognito. |
+| `alarmEmail`, `senderEmail`, `reminderRecipients` | empty | Alarms and budget mail; SES sender (verify it, and request SES production access) and who receives the due list. |
+| `bedrock.fallbackModelId` | absent | e.g. `eu.anthropic.claude-sonnet-5-5`. Only if processing in other EU regions is approved. |
+| `accountLevel.*` | all false | CloudTrail, Security Hub, Access Analyzer, Bedrock invocation logging. Off because the account is shared; turn on in a dedicated account. |
+| `natGateways` | dev 1, test 1, prod 2 | Each NAT gateway uses an Elastic IP; the account had 3 of 5 in use at the access check. |
+
+## Before the first deploy: access and quotas
+
+The access check on 2026-12-06 found the deploying user can create these resources through CloudFormation, but:
+
+- It cannot assume the CDK bootstrap roles (`cdk-hnb659fds-*`). Ask for `sts:AssumeRole` on them, or deploy with a
+  role that can.
+- It cannot read `/calib/*` SSM parameters, which `make logs`, `make seed`, `make db-*` and `make smoke` use.
+- Elastic IPs: dev, test and prod together need 4 more; with 3 of 5 used, request a quota increase or set
+  `natGateways` to 0 in test until it is needed.
+- VPCs: three more are needed; 2 of 5 were in use.
+
+## Decisions to revisit
+
+- **Node.js 24** everywhere (Lambda, container, CodeBuild). Lambda now also offers Node.js 26; cdk-nag rule L1 is
+  acknowledged in `AppFunction` until the team moves all four together.
+- **One account** for dev, test and prod today. The pipeline turns on cross-account artifact keys automatically once
+  the accounts in the config differ.
+- **Static assets** are served by the container and cached at CloudFront (`/_next/static/*`, one year), not copied to S3.
+- **Placeholders**: `pipeline.json` has `OWNER/calibration-platform` and a dummy connection ARN; synth works, deploy
+  of the pipeline does not until they are replaced.

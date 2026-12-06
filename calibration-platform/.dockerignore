@@ -1,0 +1,11 @@
+# The web image needs only the workspace manifests, the lock file and web/
+*
+!package.json
+!package-lock.json
+!infra/package.json
+!services/package.json
+!ai/package.json
+!authz/package.json
+!web/
+web/node_modules
+web/.next

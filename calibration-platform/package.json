@@ -1,0 +1,12 @@
+{
+  "name": "calibration-platform",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Calibration register, certificate vault and audit planning on AWS",
+  "workspaces": ["infra", "services", "ai", "authz", "web"],
+  "engines": { "node": ">=20.9" },
+  "scripts": {
+    "lint": "npm run typecheck --workspaces --if-present",
+    "test": "npm test --workspaces --if-present"
+  }
+}

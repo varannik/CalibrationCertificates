@@ -1,0 +1,5 @@
+# Track only the calibration platform (and this file and the licence); everything else here stays local.
+/*
+!/.gitignore
+!/LICENSE
+!/calibration-platform/

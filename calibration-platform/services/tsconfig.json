@@ -1,0 +1,1 @@
+{ "extends": "../tsconfig.base.json", "include": ["**/*.ts", "../ai/prompts/**/*.ts"], "exclude": ["node_modules"] }

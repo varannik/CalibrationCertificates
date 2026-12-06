@@ -1,0 +1,55 @@
+/* 44.01 colour system */
+:root {
+  --off-white: #f1f0f0;
+  --earth: #0d1802;
+  --shale: #57544a;
+  --sand: #beb290;
+  --calcite: #eadac7;
+  --olivine-800: #414f1b;
+  --olivine-300: #b2be8b;
+  --ochre-ink: #835a06;
+  --ochre-tint: #efddb5;
+  --jasper: #963e32;
+  --jasper-tint: #eed3cd;
+  --surface: #ffffff;
+  --line: #d4c6ab;
+  --font: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --off-white: #0d1802;
+    --earth: #f1f0f0;
+    --shale: #beb290;
+    --surface: #17220c;
+    --line: #3a4422;
+    --ochre-ink: #eacd9c;
+    --ochre-tint: #3b2f12;
+    --jasper: #e3a79c;
+    --jasper-tint: #3d1d18;
+    --olivine-800: #b2be8b;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--off-white); color: var(--earth); font: 15px/1.5 var(--font); }
+main { max-width: 1200px; margin: 0 auto; padding: 24px 16px 64px; }
+header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+h1 { font-size: 24px; margin: 0; letter-spacing: -0.01em; }
+a { color: var(--olivine-800); }
+nav { display: flex; gap: 8px; margin: 20px 0; }
+nav a { padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; text-decoration: none; color: var(--earth); }
+nav a[aria-current="page"] { background: var(--olivine-800); border-color: var(--olivine-800); color: var(--off-white); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 20px; }
+.tile { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+.tile b { display: block; font: 600 28px/1.1 var(--mono); }
+.tile span { color: var(--shale); font-size: 13px; }
+.table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { color: var(--shale); font-weight: 500; font-size: 13px; }
+td.mono { font-family: var(--mono); }
+.badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; }
+.badge.ok { background: var(--calcite); color: var(--olivine-800); }
+.badge.soon { background: var(--ochre-tint); color: var(--ochre-ink); }
+.badge.over { background: var(--jasper-tint); color: var(--jasper); }
+.muted { color: var(--shale); }

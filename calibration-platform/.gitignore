@@ -1,0 +1,10 @@
+node_modules/
+cdk.out/
+.next/
+*.tsbuildinfo
+.out.json
+.region-services
+cdk-outputs.*.json
+.env*
+!.env.example
+cdk.out.*/

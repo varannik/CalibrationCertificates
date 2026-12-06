@@ -1,0 +1,17 @@
+{
+  "name": "prod",
+  "account": "625239230739",
+  "region": "eu-west-2",
+  "prod": true,
+  "reminderRecipients": [],
+  "sites": ["holcim", "fujairah"],
+  "natGateways": 2,
+  "web": { "minTasks": 2, "maxTasks": 4, "cpu": 1024, "memoryMiB": 2048 },
+  "db": { "minAcu": 0.5, "maxAcu": 8, "readers": 1 },
+  "vaultRetentionDays": 3650,
+  "logRetentionDays": 365,
+  "monthlyBudgetUsd": 1200,
+  "bedrock": { "modelId": "anthropic.claude-opus-5-5", "voiceId": "Amy" },
+  "accountLevel": { "cloudTrail": false, "securityHub": false, "accessAnalyzer": false, "bedrockInvocationLogging": false },
+  "malwareScan": true
+}

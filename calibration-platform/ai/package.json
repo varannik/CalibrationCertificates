@@ -1,0 +1,18 @@
+{
+  "name": "@calib/ai",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "typecheck": "tsc -p . --noEmit",
+    "test": "node --import tsx --test evals/*.test.ts",
+    "eval": "tsx evals/run.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/bedrock-sdk": "1.2.1"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2"
+  }
+}

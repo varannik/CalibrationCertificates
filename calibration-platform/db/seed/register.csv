@@ -1,0 +1,127 @@
+tag,unit,area,type,description,make,range,units,serial,class,interval_months,last_calibrated,due_on
+TE-CX-01,Liquefaction,Gas Washer,Temperature Transmitter,Raw CO₂ Temperature,Radix Electrosystems,-10 to 100,°C,225013563,P,12,2026-04-17,2027-04-16
+TE-CX-02,Liquefaction,Gas Washer,Temperature Transmitter,Raw CO₂ Temperature,Radix Electrosystems,-50 to 400,°C,225013559,P,12,2026-04-17,2027-04-16
+PH-GW-01,Liquefaction,Gas Washer,pH Analyzer,pH Analyzer after Gas Washer,Forbcs Marshall (Aquatrans A4TW01002),0 to 14,pH,25A4TT486-W010002,A,12,2026-04-17,2027-04-16
+FTV-GW-01,Liquefaction,Gas Washer,Flow Transmitter,Gas Washer Flow Transmitter,IFM (SV5204),2 to 40,LPM,100000374446,P,12,2026-04-18,2027-04-17
+PT-GW-01,Liquefaction,Gas Washer,Pressure Transmitter,Raw CO2 Gas pressure,Endress + Hauser (Cerabar M PMP51),0 to 200,mbar,X5003021129,P,12,2026-03-17,2027-03-16
+PT-ACR-01,Liquefaction,Gas Washer,Pressure Transmitter,Instrument air pressure,Endress + Hauser (Cerabar M PMP51),0 to 10,Bar,W2005721129,P,12,2026-03-17,2027-03-16
+CLD-2-01,Liquefaction,CO2 Balloon,Detector,Cabinet-2 CO2 detector,Riken Keiki (SD-1RI(EX)),0 to 1000,PPM,51Q0091601-1,S1,12,2026-04-18,2027-04-17
+PT-CC-01,Liquefaction,CO2 Compressor,Pressure Transmitter,CO2 compressor Oil pressure,Endress + Hauser (Cerabar M PMP51),0 to 10,Bar,WA01AE2l129,P,12,2026-03-17,2027-03-16
+TE-CC-01,Liquefaction,CO2 Compressor,Temperature Transmitter,CO2 Compressor Jacket temperature,Radix Electrosystems,-10 to 100,°C,225013568,P,12,2026-04-17,2027-04-16
+PT-MI-01,Liquefaction,CO2 Compressor,Pressure Transmitter,CO2 Compressor 1st stage pressure,Endress + Hauser (Cerabar M PMP51),0 to 10,Bar,WA01AF21129,P,12,2026-03-17,2027-03-16
+TE-MI-01,Liquefaction,CO2 Compressor,Temperature Transmitter,Inter cooler outlet temperature,Radix Electrosystems,-10 to 100,°C,225013566,P,12,2026-04-17,2027-04-16
+TE-AC-01,Liquefaction,CO2 Compressor,Temperature Transmitter,Temperature Element on Aftercooler-A outlet,Radix Electrosystems,-10 to 100,°C,225013564,P,12,2026-04-17,2027-04-16
+PT-AC-01,Liquefaction,CO2 Compressor,Pressure Transmitter,CO2 Compressor 2nd stage pressure,Endress + Hauser (Cerabar M PMP51),0 to 40,Bar,X5004221129,P,12,2026-03-18,2027-03-17
+TE-MP-01,Liquefaction,CO2 Compressor,Temperature Transmitter,Temperature Element on Prechiller outlet,Radix Electrosystems,-10 to 100,°C,225013567,P,12,2026-04-17,2027-04-16
+CLD-01,Liquefaction,CO2 Compressor,Detector,Cabinet-1 CO2 detector,Riken Keiki (SD-1RI(EX)),0 to 1000,PPM,51Q0091601-2,S1,12,2026-04-18,2027-04-17
+TE-CA-01,Liquefaction,CO2 Compressor,Temperature Transmitter,Cabinet-1 Temperature,Radix Electrosystems,-10 to 100,°C,225013565,P,12,2026-04-17,2027-04-16
+HUS-CA-01,Liquefaction,CO2 Compressor,Humidity Sensor,Humidity Sensor,Panametrics (VeriDri),-110 to 20,°C,393104-N,Q,12,2026-04-18,2027-04-17
+TE-AD-01,Liquefaction,ACF Dryer,Temperature Transmitter,Temperature Element on ACF/Dryer1  for heater,Duggal Brothers,-50 to 400,°C,25041951,P,12,2026-04-22,2027-04-21
+TE-AD-02,Liquefaction,ACF Dryer,Temperature Transmitter,Temperature Element on ACF/Dryer 1 for bed,Radix Electrosystems,-50 to 400,°C,225013562,P,12,2026-04-17,2027-04-16
+TE-AD-03,Liquefaction,ACF Dryer,Temperature Transmitter,Temperature Element on ACF/Dryer 2  for heater,Duggal Brothers,-50 to 400,°C,RH-9866,P,12,2026-04-22,2027-04-21
+TE-AD-04,Liquefaction,ACF Dryer,Temperature Transmitter,Temperature Element on ACF/Dryer 2 for bed,Radix Electrosystems,-50 to 400,°C,225013561,P,12,2026-04-17,2027-04-16
+FI-AD-01,Liquefaction,ACF Dryer,Flow Transmitter,Purge flow to Adsorber,IFM (SA5000),2 to 100,m/s,D00781304236,P,12,2026-04-22,2027-04-21
+PT-CL-01,Liquefaction,ACF Dryer,Pressure Transmitter,Pressure Transmitter,Endress + Hauser (Cerabar M PMP51),0 to 40,Bar,X5004121129,P,12,2026-03-17,2027-03-16
+FTM-CL-01,Liquefaction,ACF Dryer,Flow Transmitter,CO2 condenser purge out line Flow Transmitter,Endress + Hauser (Promass 300),0 to 300,kg/hr,W110E820000,M,12,2026-04-18,2027-04-17
+FTM-ST-01,Liquefaction,ACF Dryer,Flow Transmitter,CO2 Supply line to CO2 liquifier Flow Transmitter,Endress + Hauser (Promass 300),0 to 500,kg/hr,X4090B20000,M,12,2026-04-18,2027-04-17
+HUS-ST-01,Liquefaction,ACF Dryer,Humidity Sensor,Humidity Sensor on Dryer Outlet after strainer,Honeywell (HSH-EM2M-P),-40 to 60,°C,HPEM2M242400002,Q,12,2026-04-18,2027-04-17
+PT-RC-02,Liquefaction,CO2 Condenser,Pressure Transmitter,Freon compressor suction pressure,Danfoss (AKS 3000),-1  to 16,Bar,060G5632,P,12,2026-03-17,2027-03-16
+PT-RC-03,Liquefaction,CO2 Condenser,Pressure Transmitter,Freon compressor Discharge pressure,Danfoss (MBS 3000),0 TO 25,Bar,060G1430,P,12,2026-03-17,2027-03-16
+TE-RB-01,Liquefaction,CO2 Reboiler,Temperature Transmitter,Temperature element of Reboiler,Duggal Brothers,-50 to 400,°C,V240 0228,P,12,2026-04-22,2027-04-21
+DO2T-RB-01,Liquefaction,CO2 Reboiler,Detector,Reboiler Liquid CO2 Dissolved Oxygen,Pentair (Haffmans OGM),0.1 to 45,mg/l,H-OGM-32810,Q,12,2026-04-18,2027-04-17
+PT-RB-01,Liquefaction,CO2 Reboiler,Pressure Transmitter,High Pressure Transmitter,Endress + Hauser (Cerabar M PMP51),0 to 40,Bar,V6007C21129,P,12,2026-03-17,2027-03-16
+DPT-LC-01,Liquefaction,Storage Tank,Differential Pressure Transmitter,Differential Pressure Transmitter,Endress + Hauser (Deltabar PMD50),0 to 3000,mmH2O,X6000121231,P,12,2026-03-23,2027-03-22
+PT-CP-05-01,Liquefaction,Storage Tank,Pressure Transmitter,Pressure Transmitter,Endress + Hauser (Cerabar M PMP51),0 to 40,Bar,V6008421129,P,12,2026-03-23,2027-03-22
+FTM-CP-05,Liquefaction,Storage Tank,Flow Transmitter,LCO2 Tank to Tanker Flow Transmitter,Endress + Hauser (Promass 300),0 to 25000,kg/hr,X5044320000,M,12,2026-04-01,2027-03-31
+TE-CE-01,Liquefaction,Evaporator,Temperature Transmitter,Temperature element on Evaporator CWS,Radix Electrosystems,-50 to 400,°C,225013560,P,12,2026-04-17,2027-04-16
+GW-V-06/80,Liquefaction,Gas Washer,Pressure Safety Valve,Pressure Safety Valve,Vanaz Engineers Limited,400,Mmwc,13967-W25,S2,12,2026-06-02,2027-06-01
+MI-V-03,Liquefaction,CO2 Compressor,Pressure Safety Valve,Pressure Safety Valve,Seetru Bristol,4,bar,452408,S2,12,2026-04-15,2027-04-14
+AC-V-03,Liquefaction,CO2 Compressor,Pressure Safety Valve,Pressure Safety Valve,Seetru Bristol,19.1,bar,454022,S2,12,2026-04-15,2027-04-14
+RB-V-06/15,Liquefaction,CO2 Condenser,Pressure Safety Valve,Pressure Safety Valve,Seetru Bristol,19.8,bar,486633,S2,12,2026-04-15,2027-04-14
+CP-3-V-04/15,Liquefaction,CO2 Condenser,Pressure Safety Valve,Pressure Safety Valve,Seetru Bristol,19.8,bar,486633,S2,12,2026-04-15,2027-04-14
+CP-5-V-01/15,Liquefaction,Storage Tank,Pressure Safety Valve,Pressure Safety Valve,Seetru Bristol,25,bar,488975,S2,12,2026-04-15,2027-04-14
+LC-V-13,Liquefaction,Storage Tank,Pressure Safety Valve,Pressure Safety Valve,Seetru Bristol,19.8,bar,443596,S2,12,2026-04-15,2027-04-14
+LC-V-12,Liquefaction,Storage Tank,Pressure Safety Valve,Pressure Safety Valve,Seetru Bristol,19.8,bar,446566,S2,12,2026-04-15,2027-04-14
+PT-0901,Carbon Capture,Active Carbon Filter,Pressure Transmitter,Inlet Activated Carbon Filter Pressure Transmitter,Wika,0 to 6,Bar (g),110K6R7E,P,12,2025-12-08,2026-12-07
+PT-0902,Carbon Capture,Active Carbon Filter,Pressure Transmitter,Outlet Activated Carbon Filter Pressure Transmitter,Wika,0 to 6,Bar (g),110K6R7D,P,12,2025-12-08,2026-12-07
+TT-0112,Carbon Capture,Active Carbon Filter,Temperature Transmitter,Lean Amine Cooler (E-1200) To CO2 Absorber (C-1201) Temperature Transmitter,Honeywell,0 to 150,°C,10176,P,12,2025-12-08,2026-12-07
+PT-0101A,Carbon Capture,CO2 Absorber Section-1,Pressure Transmitter,CO2 Absorber (C-1201) Pressure Transmitter,Wika,0 to 0.1,Bar (g),110JOZJJ,P,12,2025-12-05,2026-12-04
+PT-0101B,Carbon Capture,CO2 Absorber Section-1,Pressure Transmitter,CO2 Absorber (C-1201) Pressure Transmitter,Wika,0 to 0.1,Bar (g),110JOZJH,P,12,2025-12-05,2026-12-04
+PT-0015A,Carbon Capture,CO2 Absorber Section-1,Pressure Transmitter,CO2 Absorber (C-1201) Pressure Transmitter,Wika,0 to 0.1,Bar (g),110JOZJK,P,12,2025-12-05,2026-12-04
+PT-0103,Carbon Capture,CO2 Absorber Section-1,Pressure Transmitter,Discharge Rich Amine Pump (P-1201) Pressure Transmitter,Wika,0 to 25,Bar (g),110J0ZJT,P,12,2025-12-08,2026-12-07
+PT-0103A,Carbon Capture,CO2 Absorber Section-1,Pressure Transmitter,Discharge Rich Amine Pump (P-1201A) Pressure Transmitter,Wika,0 to 25,Bar (g),110J0ZJU,P,12,2025-12-08,2026-12-07
+TT-0017,Carbon Capture,CO2 Absorber Section-1,Temperature Transmitter,CO2 Stripper (C-2201) Temperature Transmitter,Honeywell,0 to 150,°C,10169,P,12,2025-12-05,2026-12-04
+TT-0016,Carbon Capture,CO2 Absorber Section-1,Temperature Transmitter,CO2 Absorber (C-1201) Temperature Transmitter,Honeywell,0 to 150,°C,10168,P,12,2025-12-05,2026-12-04
+TT-0116,Carbon Capture,CO2 Absorber Section-1,Temperature Transmitter,CO2 Absorber(C-1201) To Interstange Amine Pump (P-1202) Temperature Transmitter,Honeywell,0 to 150,°C,10179,P,12,2025-12-08,2026-12-07
+TT-0115,Carbon Capture,CO2 Absorber Section-1,Temperature Transmitter,Absorber Intercooler (E-1201) To CO2 Absorber(C-1201) Temperature Transmitter,Honeywell,0 to 150,°C,10177,P,12,2025-12-08,2026-12-07
+LT-0102,Carbon Capture,CO2 Absorber Section-1,Level Transmitter,CO2 Absorber (C-1201) Level Transmitter,Gauges Bourdon India Pvt. Ltd,0 to 1600,mm,17876,P,12,2025-12-19,2026-12-18
+FT-0113,Carbon Capture,CO2 Absorber Section-2,Flow Transmitter,Lean Amine E-1200 To CO2 Absorber (C-1201) Flow Transmitter,Messtechnik,0 to 2961,LPH,1092391,P,12,2026-01-30,2027-01-29
+PT-0015B,Carbon Capture,CO2 Absorber Section-2,Pressure Transmitter,CO2 Absorber (C-1201) Pressure Transmitter,Wika,0 to 0.1,Bar (g),110JOZJN,P,12,2025-12-05,2026-12-04
+TT-0018,Carbon Capture,CO2 Absorber Section-2,Temperature Transmitter,CO2 Absorber (C-1201) Temperature Transmitter,Honeywell,0 to 150,°C,10170,P,12,2025-12-05,2026-12-04
+FT-0104,Carbon Capture,Co2 Stripper,Flow Transmitter,CO2 Absorber (C-1201) To Stripper Rebolier(E-2201) Flow Transmitter,Messtechnik,0 to 2766,LPH,10092390,P,12,2026-01-30,2027-01-29
+PT-0022A,Carbon Capture,Co2 Stripper,Pressure Transmitter,CO2 Stripper (C-2201) Pressure Transmitter,Wika,0 to 2.5,Bar (g),110JOZJZ,P,12,2025-12-05,2026-12-04
+PT-0022B,Carbon Capture,Co2 Stripper,Pressure Transmitter,CO2 Stripper (C-2201) Pressure Transmitter,Wika,0 to 2.5,Bar (g),110JOZJY,P,12,2025-12-05,2026-12-04
+TT-0602,Carbon Capture,Co2 Stripper,Temperature Transmitter,Lean / Rich Heat Exchanger (E-1202) To Lean Amine Tank Temperature Transmitter,Honeywell, 0 to 180,°C,10183,P,12,2025-12-08,2026-12-07
+TT-0105,Carbon Capture,Co2 Stripper,Temperature Transmitter,Rich Amine CO2 Absorber (C-1201) To Lean / Rich Heat Exchanger (E-1202) Temperature Transmitter,Honeywell, 0 to 180,°C,10181,P,12,2025-12-08,2026-12-07
+TT-0601,Carbon Capture,Co2 Stripper,Temperature Transmitter,Stripper Reboiler (E-2201) To Lean / Rich Heat Exchanger (E-1202) Temperature Transmitter,Honeywell, 0 to 180,°C,10182,P,12,2025-12-08,2026-12-07
+TT-0106,Carbon Capture,Co2 Stripper,Temperature Transmitter,Lean / Rich Heat Exchanger (E-1202) To CO2 Stripper (C-2201) Temperature Transmitter,Honeywell, 0 to 180,°C,10165,P,12,2025-12-08,2026-12-07
+TT-0202,Carbon Capture,Co2 Stripper,Temperature Transmitter,CO2 Stripper (C-2201) To Reflux Condensor (E-2202) Temperature Transmitter,Honeywell, 0 to 180,°C,10166,P,12,2025-12-05,2026-12-04
+TT-0020,Carbon Capture,Co2 Stripper,Temperature Transmitter,CO2 Stripper (C-2201) Temperature Transmitter,Honeywell, 0 to 180,°C,10172,P,12,2025-12-05,2026-12-04
+TT-0021,Carbon Capture,Co2 Stripper,Temperature Transmitter,CO2 Stripper (C-2201) Temperature Transmitter,Honeywell, 0 to 180,°C,10173,P,12,2025-12-05,2026-12-04
+TT-0107,Carbon Capture,Co2 Stripper,Temperature Transmitter,CO2 Stripper (C-2201) Temperature Transmitter,Honeywell, 0 to 180,°C,10174,P,12,2025-12-05,2026-12-04
+TT-0108,Carbon Capture,Co2 Stripper,Temperature Transmitter,Stripper Reboiler (E-2201) Temperature Transmitter,Honeywell, 0 to 150,°C,,P,12,2025-12-19,2026-12-18
+LT-0109,Carbon Capture,Co2 Stripper,Level Transmitter,CO2 Stripper (C-2201) Level Transmitter,Gauges Bourdon India Pvt. Ltd,0 to 828,mm,17877,P,12,2026-02-19,2027-02-18
+FT-0209,Carbon Capture,Co2 Stripper Overheads,Flow Transmitter,Treated Flue Gas To Battery Limit Flow Transmitter,Sierra,0 to 250,kg/hr,320400,P,12,2025-12-12,2026-12-11
+FT-0208,Carbon Capture,Co2 Stripper Overheads,Flow Transmitter,Discharge Reflex Pump (P-2200) To CO2 Stripper Flow Transmitter,Messtechnik,0 to 52,LPH,10092392,P,12,2026-01-30,2027-01-29
+PT-0204,Carbon Capture,Co2 Stripper Overheads,Pressure Transmitter,Treated Flue Gas To Battery Limit Pressure Transmitter,Sierra,0 to 5,Bar (g),320400,P,12,2025-12-12,2026-12-11
+TT-0210,Carbon Capture,Co2 Stripper Overheads,Temperature Transmitter,Treated Flue Gas To Battery Limit Temperature Transmitter,Sierra,0 to 150,°C,320400,P,12,2025-12-12,2026-12-11
+TT-0203,Carbon Capture,Co2 Stripper Overheads,Temperature Transmitter,Reflux Condenser( E-2202) To Reflux Drum (V-2200) Temperature Transmitter,Honeywell, 0 to 150,°C,10167,P,12,2025-12-08,2026-12-07
+LT-0206,Carbon Capture,Co2 Stripper Overheads,Level Transmitter,Reflex Drum (V-2200) Level Transmitter,Gauges Bourdon India Pvt. Ltd,0 to 700,mm,17879,P,12,2025-12-19,2026-12-18
+FT-0003,Carbon Capture,Flue Gas Pre-Treatment,Flow Transmitter,Flue Gas To Pre-Scrubber/ Cooler (C-1101) Flow Transmitter,Sierra,0 to 1400,kg/hr,320352,P,12,2025-12-12,2026-12-11
+FT-0007,Carbon Capture,Flue Gas Pre-Treatment,Flow Transmitter,Pre-Scrubber/ Cooler (C-1101) To CO2 Absorber C-1201 Flow Transmitter,Sierra,0 to 1250,kg/hr,320353,P,12,2025-12-12,2026-12-11
+PT-0002,Carbon Capture,Flue Gas Pre-Treatment,Pressure Transmitter,Flue Gas To Pre-Scrubber/ Cooler (C-1101) Pressure Transmitter,Sierra,-0.063,Bar (g),320352,P,12,2025-12-12,2026-12-11
+PT-0101,Carbon Capture,Flue Gas Pre-Treatment,Pressure Transmitter,Discharge Pressure Pre-Scrubber Bottom Pump (P-1101) Pressure Transmitter,Wika,0 to 6,Bar (g),110JOZKL,P,12,2025-12-05,2026-12-04
+PT-0006,Carbon Capture,Flue Gas Pre-Treatment,Pressure Transmitter,Flue Gas To Pre-Scrubber/ Cooler (C-1101) Pressure Transmitter,Sierra,0.04,Bar (g),320353,P,12,2025-12-12,2026-12-11
+PT-0014B,Carbon Capture,Flue Gas Pre-Treatment,Pressure Transmitter,Pre-Scrubber Cooler (C-1101) Pressure Transmitter,Wika,-0.1 to 0,Bar (g),110J0ZJW,P,12,2025-12-05,2026-12-04
+PT-0014A,Carbon Capture,Flue Gas Pre-Treatment,Pressure Transmitter,Pre-Scrubber Cooler (C-1101) Pressure Transmitter,Wika,-0.1 to 0,Bar (g),110J0ZJX,P,12,2025-12-05,2026-12-04
+PT-01,Carbon Capture,Flue Gas Pre-Treatment,Pressure Transmitter,Suction Pressue Booster Fan (K-1001) Pressure Transmitter,Rosemount, 0 to 1013,mbar(a),0708972172,P,12,2025-12-08,2026-12-07
+PT-02,Carbon Capture,Flue Gas Pre-Treatment,Pressure Transmitter,Discharge Pressue Booster Fan (K-1001) Pressure Transmitter,Rosemount,1013 to 2000,mbar(a),0708972173,P,12,2025-12-08,2026-12-07
+TT-0004,Carbon Capture,Flue Gas Pre-Treatment,Temperature Transmitter,Flue Gas To Pre-Scrubber/ Cooler (C-1101) Temperature Transmitter,Sierra,0 to 150,°C,320352,P,12,2025-12-12,2026-12-11
+TT-0101,Carbon Capture,Flue Gas Pre-Treatment,Temperature Transmitter,Discharge Pressure Pre-Scrubber Bottom Pump (P-1101) Temperature Transmitter,Honeywell, 0 to 150,°C,10164,P,12,2025-12-08,2026-12-07
+TT-0103,Carbon Capture,Flue Gas Pre-Treatment,Temperature Transmitter,Pre-Scrubber/ Cooler (C-1101) To Booster Fan (K-1001) Temperature Transmitter,Honeywell,0 to 150,°C,10162,P,12,2025-12-05,2026-12-04
+TT-0102,Carbon Capture,Flue Gas Pre-Treatment,Temperature Transmitter,Pre Scrubber Water Cooler (E-1101) To Pre-Scrubber Cooler(C-1101) Temperature Transmitter,Honeywell,0 to 150,°C,10163,P,12,2025-12-08,2026-12-07
+TT-0005,Carbon Capture,Flue Gas Pre-Treatment,Temperature Transmitter,Flue Gas To Pre-Scrubber/ Cooler (C-1101) Temperature Transmitter,Sierra, 0 to 150,°C,320353,P,12,2025-12-12,2026-12-11
+TT-01,Carbon Capture,Flue Gas Pre-Treatment,Temperature Transmitter,Suction Temperature Booster Fan (K-1001) Temperature Transmitter,Gauges Bourdon India Pvt. Ltd,0 to 250,°C,AT03559,P,12,2025-12-08,2026-12-07
+TT-02,Carbon Capture,Flue Gas Pre-Treatment,Temperature Transmitter,Booster Fan (K-1001) Temperature Transmitter,Gauges Bourdon India Pvt. Ltd,0 to 250,°C,AT03558,P,12,2025-12-08,2026-12-07
+LT-0502,Carbon Capture,Flue Gas Pre-Treatment,Level Transmitter,Pre-Scrubber Cooler (C-1101) Level Transmitter,Gauges Bourdon India Pvt. Ltd,0 to 900,mm,17880,P,12,2025-12-19,2026-12-18
+LT-1101,Carbon Capture,Flue Gas Pre-Treatment,Level Transmitter,Boot Level Blower Suction Level Transmitter,Gauges Bourdon India Pvt. Ltd,0 to 350,mm,18237,P,12,2026-02-19,2027-02-18
+AT-0101,Carbon Capture,Flue Gas Pre-Treatment,Detector,Pre Scrubber Water Cooler (E-1101) To Pre-Scrubber Cooler(C-1101) Ph Analyser,Rosemount,0 to 14,pH,L22-30461344-S01,A,12,2025-12-08,2026-12-07
+LT-0110,Carbon Capture,Lean Amine Tank,Level Transmitter,Lean Amine Tank(V-1200) Level Transmitter,Gauges Bourdon India Pvt. Ltd,0 to 1600,mm,17878,P,12,2026-02-19,2027-02-18
+AT-0001,Carbon Capture,Container - 1,Detector,Oxygen Measurement Container-1 Oxygen Deficiency Detector,Respo,0 to 25,% vol,1053774,S1,12,2025-12-08,2026-12-07
+AT-0002,Carbon Capture,Container - 1,Detector,Oxygen Measurement Container-1 Oxygen Deficiency Detector,Respo,0 to 25,% vol,1053770,S1,12,2025-12-08,2026-12-07
+AT-0003,Carbon Capture,Container - 2,Detector,Oxygen Measurement Container-2 Oxygen Deficiency Detector,Respo,0 to 25,% vol,1053771,S1,12,2025-12-08,2026-12-07
+AT-0004,Carbon Capture,Container - 2,Detector,Oxygen Measurement Container-2 Oxygen Deficiency Detector,Respo,0 to 25,% vol,1053768,S1,12,2025-12-08,2026-12-07
+FT-0011,Carbon Capture,Treated Flue Gas,Flow Transmitter,Treated Flue Gas To Battery Limit Flow Transmitter,Sierra,0 to 1250,kg/hr,320354,P,12,2025-12-12,2026-12-11
+PT-0012,Carbon Capture,Treated Flue Gas,Pressure Transmitter,Treated Flue Gas To Battery Limit Pressure Transmitter,Sierra,0.04,Bar (g),320354,P,12,2025-12-12,2026-12-11
+TT-0013,Carbon Capture,Treated Flue Gas,Temperature Transmitter,Treated Flue Gas To Battery Limit Temperature Transmitter,Sierra,0 to 150,°C,320354,P,12,2025-12-12,2026-12-11
+PT-0008A,Carbon Capture,Wash Water Section,Pressure Transmitter,CO2 Absorber(C-1201) Pressure Transmitter,Wika,0 to 0.1,Bar (g),110JOZJM,P,12,2025-12-05,2026-12-04
+PT-0008B,Carbon Capture,Wash Water Section,Pressure Transmitter,CO2 Absorber(C-1201) Pressure Transmitter,Wika,0 to 0.1,Bar (g),110JOZJL,P,12,2025-12-05,2026-12-04
+PT-0507B,Carbon Capture,Wash Water Section,Pressure Transmitter,CO2 Absorber(C-1201) Pressure Transmitter,Wika,0 to 0.1,Bar (g),,P,12,2025-12-05,2026-12-04
+PT-0507A,Carbon Capture,Wash Water Section,Pressure Transmitter,CO2 Absorber(C-1201) Pressure Transmitter,Wika,0 to 0.1,Bar (g),110JOZJG,P,12,2025-12-05,2026-12-04
+TT-0019,Carbon Capture,Wash Water Section,Temperature Transmitter,CO2 Absorber(C-1201) Temperature Transmitter,Honeywell,0 to 150,°C,10171,P,12,2025-12-05,2026-12-04
+TT-0506,Carbon Capture,Wash Water Section,Temperature Transmitter,Wash Water Cooler (E-1203) To CO2 Absorber (C-1201) Temperature Transmitter,Honeywell,0 to 150,°C,10178,P,12,2025-12-08,2026-12-07
+TT-0507,Carbon Capture,Wash Water Section,Temperature Transmitter,CO2 Absorber (C-1201) To Wash Water Pump(P-1203) Temperature Transmitter,Honeywell,0 to 150,°C,10180,P,12,2025-12-08,2026-12-07
+PSV-0201,Carbon Capture,,Pressure Safety Valve,Pressure Safety Valve,Anderson Greenwood Crosby,7,Bar (g),202204565,S2,12,2026-01-30,2027-01-29
+PSV-0212,Carbon Capture,,Pressure Safety Valve,Pressure Safety Valve,Tubefit Engineers,7,Bar,1530008,S2,12,2026-07-11,2027-07-10
+PI-0901,Carbon Capture,,Pressure Gauge,,General Gauges,0 to 6,Bar (g),,I,12,2025-12-19,2026-12-18
+PI-0505,Carbon Capture,,Pressure Gauge,,LA,0 to 16,Bar (g),,I,12,2025-12-19,2026-12-18
+PI-0103,Carbon Capture,,Pressure Gauge,,General Gauges,0 to 16,Bar (g),,I,12,2025-12-19,2026-12-18
+PI-0101,Carbon Capture,,Pressure Gauge,,General Gauges,0 to 10,Bar (g),,I,12,2025-12-19,2026-12-18
+PI-0114,Carbon Capture,,Pressure Gauge,,General Gauges,0 to 10,Bar (g),,I,12,2025-12-19,2026-12-18
+PI-0001,Carbon Capture,,Pressure Gauge,,General Gauges,-1 TO 1.5,Bar (g),,I,12,2025-12-19,2026-12-18
+PG-02,Carbon Capture,,Pressure Gauge,,General Gauges,0 to 100,mbar (g),,I,12,2025-12-19,2026-12-18
+PI-0902,Carbon Capture,,Pressure Gauge,,General Gauges,0 to 6,Bar (g),,I,12,2025-12-19,2026-12-18
+PI-0111,Carbon Capture,,Pressure Gauge,,General Gauges,0 to 10,Bar (g),,I,12,2025-12-19,2026-12-18
+PI-0207,Carbon Capture,,Pressure Gauge,,General Gauges,0 to 10,Bar (g),,I,12,2025-12-19,2026-12-18
+PI-0103A,Carbon Capture,,Pressure Gauge,,General Gauges,0 to 16,Bar (g),,I,12,2025-12-19,2026-12-18
+PG-01,Carbon Capture,,Pressure Gauge,,General Gauges,-100 to 0,mbar (g),,I,12,2025-12-19,2026-12-18

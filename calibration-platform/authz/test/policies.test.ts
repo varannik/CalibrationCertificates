@@ -1,0 +1,77 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { cedar, policies, schema } from "../cedar";
+import type { Entities } from "@cedar-policy/cedar-wasm/nodejs";
+
+type Res = { type: "Site" | "Instrument" | "CertificateVersion" | "Recommendation"; site: string; uploadedBy?: string };
+
+function decide(user: { id: string; roles: string[]; sites: string[] }, action: string, res: Res) {
+  const resourceUid = { type: `Calibration::${res.type}`, id: "r1" };
+  const entities: Entities = [
+    { uid: { type: "Calibration::User", id: user.id }, attrs: { sites: user.sites }, parents: user.roles.map((r) => ({ type: "Calibration::Role", id: r })) },
+    ...["viewer", "technician", "quality", "manager"].map((r) => ({ uid: { type: "Calibration::Role", id: r }, attrs: {}, parents: [] })),
+    {
+      uid: resourceUid,
+      attrs: res.type === "CertificateVersion" ? { site: res.site, uploadedBy: { __entity: { type: "Calibration::User", id: res.uploadedBy ?? "nobody" } } } : { site: res.site },
+      parents: [],
+    },
+  ];
+  if (res.uploadedBy && res.uploadedBy !== user.id) entities.push({ uid: { type: "Calibration::User", id: res.uploadedBy }, attrs: { sites: [] }, parents: [] });
+  const answer = cedar.isAuthorized({
+    principal: { type: "Calibration::User", id: user.id },
+    action: { type: "Calibration::Action", id: action },
+    resource: resourceUid,
+    context: {},
+    schema,
+    validateRequest: true,
+    policies: { staticPolicies: policies() },
+    entities,
+  });
+  if (answer.type === "failure") throw new Error(answer.errors.map((e) => e.message).join("; "));
+  return answer.response.decision;
+}
+
+const tech = { id: "tech", roles: ["technician"], sites: ["holcim"] };
+const quality = { id: "qe", roles: ["quality"], sites: ["holcim"] };
+const viewer = { id: "auditor", roles: ["viewer"], sites: ["holcim", "fujairah"] };
+const manager = { id: "mgr", roles: ["manager"], sites: ["holcim"] };
+const instrument = (site = "holcim"): Res => ({ type: "Instrument", site });
+
+describe("Cedar policies", () => {
+  it("lets everyone read their own sites only", () => {
+    assert.equal(decide(viewer, "Read", instrument("fujairah")), "allow");
+    assert.equal(decide(tech, "Read", instrument("fujairah")), "deny");
+  });
+
+  it("lets technicians record and upload at their site, not elsewhere", () => {
+    assert.equal(decide(tech, "RecordCalibration", instrument()), "allow");
+    assert.equal(decide(tech, "UploadCertificate", instrument()), "allow");
+    assert.equal(decide(tech, "UploadCertificate", instrument("fujairah")), "deny");
+    assert.equal(decide(viewer, "RecordCalibration", instrument()), "deny");
+  });
+
+  it("keeps interval changes to quality engineers", () => {
+    assert.equal(decide(quality, "ChangeInterval", instrument()), "allow");
+    assert.equal(decide(tech, "ChangeInterval", instrument()), "deny");
+  });
+
+  it("enforces four eyes on certificate replacements", () => {
+    const cert = (uploadedBy: string): Res => ({ type: "CertificateVersion", site: "holcim", uploadedBy });
+    assert.equal(decide(quality, "ApproveReplacement", cert("tech")), "allow");
+    assert.equal(decide(quality, "ApproveReplacement", cert("qe")), "deny");
+    assert.equal(decide(tech, "ApproveReplacement", cert("someone")), "deny");
+  });
+
+  it("lets quality and managers decide on the audit recommendation", () => {
+    const rec: Res = { type: "Recommendation", site: "holcim" };
+    assert.equal(decide(manager, "DecideRecommendation", rec), "allow");
+    assert.equal(decide(quality, "DecideRecommendation", rec), "allow");
+    assert.equal(decide(tech, "DecideRecommendation", rec), "deny");
+  });
+
+  it("never allows deleting history or certificate versions", () => {
+    const admin = { id: "all", roles: ["viewer", "technician", "quality", "manager"], sites: ["holcim"] };
+    assert.equal(decide(admin, "DeleteEvent", instrument()), "deny");
+    assert.equal(decide(admin, "DeleteCertificateVersion", { type: "CertificateVersion", site: "holcim", uploadedBy: "x" }), "deny");
+  });
+});
