@@ -68,6 +68,8 @@ export interface PipelineConfig {
   region: string;
   /** GitHub repository as "owner/name". */
   repo: string;
+  /** Where this project sits in the repository: "." at the root, or a folder such as "calibration-platform". */
+  projectDir: string;
   branch: string;
   /** CodeConnections connection to GitHub, already authorised in the console. */
   connectionArn: string;
@@ -97,6 +99,12 @@ export function loadPipelineConfig(): PipelineConfig & { envs: Record<EnvName, E
   const p = read<PipelineConfig>("pipeline.json");
   if (!ACCOUNT.test(p.account)) throw new Error("pipeline.json: account must be 12 digits");
   if (!/^[\w.-]+\/[\w.-]+$/.test(p.repo)) throw new Error('pipeline.json: repo must be "owner/name"');
+  if (!/^(\.|[\w-][\w.-]*(\/[\w-][\w.-]*)*)$/.test(p.projectDir ?? "")) {
+    throw new Error('pipeline.json: projectDir must be "." or a relative folder such as "calibration-platform"');
+  }
+  if (!/^arn:aws:(codeconnections|codestar-connections):[a-z0-9-]+:\d{12}:connection\/[0-9a-f-]{36}$/.test(p.connectionArn)) {
+    throw new Error("pipeline.json: connectionArn must be a CodeConnections connection ARN (console: Developer Tools > Connections)");
+  }
   return { ...p, envs: { dev: loadConfig("dev"), test: loadConfig("test"), prod: loadConfig("prod") } };
 }
 

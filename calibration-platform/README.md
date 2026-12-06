@@ -88,8 +88,10 @@ run them by hand. Prod takes a cluster snapshot before applying any migration.
    (from no-reply@verificationemail.com, valid 7 days); at first sign-in the person sets a password and an
    authenticator app. Run the same command to change someone's access; `make users` lists everyone. With Entra, give
    the group names (`calib.role.manager`, `calib.site.holcim`) as app role values instead.
-5. **Pipeline**: create a CodeConnections connection to GitHub, put its ARN and `owner/repo` in
-   `infra/config/pipeline.json`, push to `main`, then `make pipeline`.
+5. **Pipeline**: `infra/config/pipeline.json` names the repository (`varannik/CalibrationCertificates`), the folder
+   this project sits in (`projectDir`), and the CodeConnections connection (`CalibrationCertificates`, eu-west-2). The
+   GitHub app behind the connection must have access to the repository. Push to `main`, then run `make pipeline` once;
+   after that the pipeline updates itself from `main`. Its dev stage updates the same `calib-dev-*` stacks.
 
 ### Settings in `infra/config/<env>.json`
 
@@ -121,5 +123,3 @@ The access check on 2026-12-06 found the deploying user can create these resourc
 - **One account** for dev, test and prod today. The pipeline turns on cross-account artifact keys automatically once
   the accounts in the config differ.
 - **Static assets** are served by the container and cached at CloudFront (`/_next/static/*`, one year), not copied to S3.
-- **Placeholders**: `pipeline.json` has `OWNER/calibration-platform` and a dummy connection ARN; synth works, deploy
-  of the pipeline does not until they are replaced.

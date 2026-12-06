@@ -3,6 +3,7 @@ import * as codebuild from "aws-cdk-lib/aws-codebuild";
 import * as iam from "aws-cdk-lib/aws-iam";
 import { CodePipeline, CodePipelineSource, ManualApprovalStep, ShellStep } from "aws-cdk-lib/pipelines";
 import { Construct } from "constructs";
+import path from "node:path";
 import { CalibrationStage } from "./calibration-stage";
 import type { EnvConfig, EnvName, PipelineConfig } from "./config";
 import { nag } from "./nag";
@@ -25,6 +26,10 @@ export class PipelineStack extends Stack {
     super(scope, id, props);
     const { cfg } = props;
     const [owner, repoName] = cfg.repo.split("/");
+    // The project can sit in a folder of the repository (projectDir). Builds start at the repository root, so every
+    // command runs through make -C, which also does not depend on CodeBuild keeping a `cd` between commands.
+    const dir = cfg.projectDir;
+    const make = (targets: string) => `make -C ${dir} ${targets}`;
 
     // GitHub stays the code host; CodeConnections brings each push in, with no keys or tokens stored here
     const source = CodePipelineSource.connection(cfg.repo, cfg.branch, { connectionArn: cfg.connectionArn });
@@ -37,7 +42,8 @@ export class PipelineStack extends Stack {
       synth: new ShellStep("Synth", {
         input: source,
         installCommands: [NODE],
-        commands: ["make install lint test", "make synth-pipeline"],
+        commands: [make("install lint test"), make("synth-pipeline")],
+        primaryOutputDirectory: path.posix.join(dir, "cdk.out"),
       }),
     });
 
@@ -48,7 +54,7 @@ export class PipelineStack extends Stack {
         input: source,
         installCommands: [NODE],
         envFromCfnOutputs: { API_URL: s.apiUrl, WEB_URL: s.webUrl },
-        commands: ["scripts/smoke.sh"], // web health, API health, a 401 without a token
+        commands: [`./${path.posix.join(dir, "scripts/smoke.sh")}`], // web health, API health, a 401 without a token
       });
 
     const dev = stage("dev");
@@ -96,7 +102,7 @@ export class PipelineStack extends Stack {
         environment: { buildImage: BUILD_IMAGE, computeType: codebuild.ComputeType.MEDIUM },
         buildSpec: codebuild.BuildSpec.fromObject({
           version: "0.2",
-          phases: { install: { commands: [NODE] }, build: { commands: ["make ci"] } },
+          phases: { install: { commands: [NODE] }, build: { commands: [make("ci")] } },
           cache: { paths: ["/root/.npm/**/*"] },
         }),
         cache: codebuild.Cache.local(codebuild.LocalCacheMode.CUSTOM),

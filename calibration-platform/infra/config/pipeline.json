@@ -1,8 +1,9 @@
 {
   "account": "625239230739",
   "region": "eu-west-2",
-  "repo": "OWNER/calibration-platform",
+  "repo": "varannik/CalibrationCertificates",
+  "projectDir": "calibration-platform",
   "branch": "main",
-  "connectionArn": "arn:aws:codeconnections:eu-west-2:625239230739:connection/REPLACE-WITH-CONNECTION-ID",
+  "connectionArn": "arn:aws:codeconnections:eu-west-2:625239230739:connection/7de6e721-bec8-4d4b-b2d3-8ddc7bb93fbc",
   "pullRequestChecks": true
 }
