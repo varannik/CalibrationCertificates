@@ -16,7 +16,7 @@ CDK     := npx cdk --context env=$(ENV) $(if $(PROFILE),--profile $(PROFILE))
 PARAM   := ENV=$(ENV) REGION=$(REGION) PROFILE=$(PROFILE) scripts/param.sh
 
 .PHONY: help guard-prod install lint test build synth ci synth-pipeline pipeline region-check bootstrap diff deploy \
-        db-test db-snapshot db-migrate db-status seed ai-eval smoke release logs destroy
+        db-test db-snapshot db-migrate db-status seed user users ai-eval smoke release logs destroy
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-15s %s\n", $$1, $$2}'
@@ -92,6 +92,15 @@ seed: guard-prod ## Load the register CSV for SITE: an upsert on site and tag, l
 	$(AWS) s3 cp $(SEED) "s3://$$bucket/seed/$(notdir $(SEED))" --sse aws:kms; \
 	$(AWS) lambda invoke --function-name "$$fn" --cli-binary-format raw-in-base64-out \
 	  --payload '{"key":"seed/$(notdir $(SEED))","site":"$(SITE)"}' .out.json >/dev/null && jq -e '.ok' .out.json
+
+# ---------- people: Cognito users, while Entra ID is not connected ----------
+user: guard-prod ## Add a person or change their access: EMAIL=you@company.com ROLE=manager SITE=holcim (or all, or holcim,fujairah)
+	@if [[ -z "$(EMAIL)" || -z "$(ROLE)" ]]; then \
+	  echo "usage: make user ENV=$(ENV) EMAIL=you@company.com ROLE=viewer|technician|quality|manager SITE=holcim|fujairah|all"; exit 1; fi
+	@ENV=$(ENV) REGION=$(REGION) PROFILE=$(PROFILE) scripts/users.sh set "$(EMAIL)" "$(ROLE)" "$(SITE)"
+
+users: ## List the people in the user pool with their status, role and sites
+	@ENV=$(ENV) REGION=$(REGION) PROFILE=$(PROFILE) scripts/users.sh list
 
 # ---------- AI, checks and operations ----------
 ai-eval: ## Run the planner prompt against fixed cases (calls Bedrock in REGION)

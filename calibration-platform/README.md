@@ -64,6 +64,8 @@ make synth ENV=dev               # synthesize; cdk-nag must pass
 make diff ENV=dev
 make deploy ENV=dev              # all ten stacks; prod needs CONFIRM=yes
 make seed ENV=dev SITE=holcim    # load db/seed/register.csv
+make user ENV=dev EMAIL=a@b.com ROLE=manager SITE=holcim   # add a person, or change their role and sites
+make users ENV=dev               # everyone in the user pool, with role and sites
 make smoke ENV=dev
 make logs ENV=dev F=api          # api, migrate, seed, pre-token, due-check, audit-planner, briefing, malware-result
 make pipeline                    # create the pipeline once; it then updates itself from main
@@ -80,9 +82,12 @@ run them by hand. Prod takes a cluster snapshot before applying any migration.
    certificates must be in us-east-1).
 2. **Bedrock**: confirm Claude Opus 5.5 is enabled for the account in eu-west-2.
 3. **Deploy dev**: `make deploy ENV=dev`, then `make seed ENV=dev SITE=holcim` and `make smoke ENV=dev`.
-4. **People**: without Entra metadata in the config, create users in the Cognito console and add them to groups
-   `calib.role.<viewer|technician|quality|manager>` and `calib.site.<holcim|fujairah|all>`. With Entra, give the same
-   names as app role values.
+4. **People**: without Entra metadata in the config, add each person with
+   `make user ENV=dev EMAIL=name@company.com ROLE=manager SITE=holcim`. ROLE is viewer, technician, quality or
+   manager. SITE is holcim, fujairah, all, or a list such as `holcim,fujairah`. Cognito emails a temporary password
+   (from no-reply@verificationemail.com, valid 7 days); at first sign-in the person sets a password and an
+   authenticator app. Run the same command to change someone's access; `make users` lists everyone. With Entra, give
+   the group names (`calib.role.manager`, `calib.site.holcim`) as app role values instead.
 5. **Pipeline**: create a CodeConnections connection to GitHub, put its ARN and `owner/repo` in
    `infra/config/pipeline.json`, push to `main`, then `make pipeline`.
 
