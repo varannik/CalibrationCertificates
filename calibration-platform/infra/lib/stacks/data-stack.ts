@@ -9,11 +9,11 @@ import * as logs from "aws-cdk-lib/aws-logs";
 import * as rds from "aws-cdk-lib/aws-rds";
 import * as s3 from "aws-cdk-lib/aws-s3";
 import * as secretsmanager from "aws-cdk-lib/aws-secretsmanager";
-import * as ssm from "aws-cdk-lib/aws-ssm";
 import * as triggers from "aws-cdk-lib/triggers";
 import { Construct } from "constructs";
 import { prefix, type EnvConfig } from "../config";
 import { AppFunction } from "../constructs/app-function";
+import { publishValue } from "../constructs/published-value";
 import { SecureBucket } from "../constructs/secure-bucket";
 import { nag } from "../nag";
 import type { Keys } from "./security-stack";
@@ -299,7 +299,7 @@ export class DataStack extends Stack {
       shortName: "seed",
       entry: "services/workers/seed.ts",
       timeout: Duration.minutes(5),
-      environment: { ...dbEnv, OPS_BUCKET: ops.bucketName },
+      environment: { ...dbEnv, OPS_BUCKET: ops.bucketName, SITES: this.sites.join(",") }, // it refuses a site not listed here
     });
     this.grantAdmin(seed);
     ops.grantRead(seed, "seed/*");
@@ -309,8 +309,8 @@ export class DataStack extends Stack {
       nag.grantWildcards(fn, "Data API calls are scoped to this cluster; wildcards are CDK grant suffixes (S3 object keys under one prefix, KMS data-key actions) and X-Ray");
     }
 
-    new ssm.StringParameter(this, "ClusterIdParam", { parameterName: `/calib/${cfg.name}/db/cluster-id`, stringValue: this.cluster.clusterIdentifier });
-    new ssm.StringParameter(this, "OpsBucketParam", { parameterName: `/calib/${cfg.name}/ops-bucket`, stringValue: ops.bucketName });
+    publishValue(this, "ClusterIdParam", cfg, "db/cluster-id", this.cluster.clusterIdentifier);
+    publishValue(this, "OpsBucketParam", cfg, "ops-bucket", ops.bucketName);
 
     nag.cdkInternals(this);
     nag.stack(this, [

@@ -4,5 +4,11 @@
     "eu-west-2b",
     "eu-west-2c",
     "eu-west-2d"
+  ],
+  "cc-api-provider:account=625239230739:expectedMatchCount=exactly-one:propertiesToReturn.0=PrefixListId:propertyMatch.PrefixListName=com.amazonaws.global.cloudfront.origin-facing:region=eu-west-2:typeName=AWS$:$:EC2$:$:PrefixList": [
+    {
+      "PrefixListId": "pl-93a247fa",
+      "Identifier": "pl-93a247fa"
+    }
   ]
 }

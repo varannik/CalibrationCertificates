@@ -21,4 +21,6 @@ COPY --from=build --chown=node:node /app/web/.next/static ./web/.next/static
 COPY --from=build --chown=node:node /app/web/public ./web/public
 USER node
 EXPOSE 3000
-CMD ["node", "web/server.js"]
+# Fargate sets HOSTNAME to the task's host name at run time, overriding the ENV above. Next.js would then listen only
+# on that name, and the container health check on 127.0.0.1 would fail. Force all interfaces at start-up.
+CMD ["/bin/sh", "-c", "HOSTNAME=0.0.0.0 exec node web/server.js"]

@@ -4,13 +4,13 @@ import { HttpUserPoolAuthorizer } from "aws-cdk-lib/aws-apigatewayv2-authorizers
 import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
 import * as iam from "aws-cdk-lib/aws-iam";
 import * as logs from "aws-cdk-lib/aws-logs";
-import * as ssm from "aws-cdk-lib/aws-ssm";
 import * as avp from "aws-cdk-lib/aws-verifiedpermissions";
 import { Construct } from "constructs";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { ROOT, prefix, type EnvConfig } from "../config";
 import { AppFunction } from "../constructs/app-function";
+import { publishValue } from "../constructs/published-value";
 import { nag } from "../nag";
 import { CERT_PREFIX, type DataStack } from "./data-stack";
 import type { IdentityStack } from "./identity-stack";
@@ -111,7 +111,7 @@ export class ApiStack extends Stack {
     nag.resource(health, [{ id: "AwsSolutions-APIG4", reason: "Health check for the smoke test and load balancer; returns no data" }]);
 
     this.apiUrl = stage.url; // ends with "/"
-    new ssm.StringParameter(this, "ApiUrlParam", { parameterName: `/calib/${cfg.name}/api/url`, stringValue: stage.url });
+    publishValue(this, "ApiUrlParam", cfg, "api/url", stage.url);
     this.apiUrlOutput = new CfnOutput(this, "ApiUrl", { value: stage.url });
   }
 }

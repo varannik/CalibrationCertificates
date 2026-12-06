@@ -3,10 +3,10 @@ import * as acm from "aws-cdk-lib/aws-certificatemanager";
 import * as cognito from "aws-cdk-lib/aws-cognito";
 import * as route53 from "aws-cdk-lib/aws-route53";
 import * as targets from "aws-cdk-lib/aws-route53-targets";
-import * as ssm from "aws-cdk-lib/aws-ssm";
 import { Construct } from "constructs";
 import { prefix, type EnvConfig } from "../config";
 import { AppFunction } from "../constructs/app-function";
+import { publishValue } from "../constructs/published-value";
 import { nag } from "../nag";
 
 export interface IdentityStackProps extends StackProps {
@@ -123,8 +123,8 @@ export class IdentityStack extends Stack {
       this.authDomain = `${p}-${cfg.account}.auth.${this.region}.amazoncognito.com`;
     }
 
-    new ssm.StringParameter(this, "UserPoolIdParam", { parameterName: `/calib/${cfg.name}/auth/user-pool-id`, stringValue: pool.userPoolId });
-    new ssm.StringParameter(this, "ClientIdParam", { parameterName: `/calib/${cfg.name}/auth/web-client-id`, stringValue: client.userPoolClientId });
+    publishValue(this, "UserPoolIdParam", cfg, "auth/user-pool-id", pool.userPoolId);
+    publishValue(this, "ClientIdParam", cfg, "auth/web-client-id", client.userPoolClientId);
     new CfnOutput(this, "UserPoolId", { value: pool.userPoolId });
     new CfnOutput(this, "SignInDomain", { value: this.authDomain });
   }

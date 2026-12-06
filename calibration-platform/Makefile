@@ -1,7 +1,7 @@
 # Calibration platform: one entry point for laptops and CI.
 # make <target> ENV=dev|test|prod [PROFILE=aws-profile] [CONFIRM=yes]
-SHELL         := /bin/bash
-.SHELLFLAGS   := -eu -o pipefail -c
+# Strict mode lives in SHELL itself: macOS ships GNU Make 3.81, which ignores .SHELLFLAGS (added in 3.82).
+SHELL         := /bin/bash -eu -o pipefail
 .DEFAULT_GOAL := help
 
 ENV     ?= dev
@@ -12,7 +12,8 @@ SEED    ?= db/seed/register.csv
 SITE    ?= holcim
 AWS     := aws --region $(REGION) $(if $(PROFILE),--profile $(PROFILE))
 CDK     := npx cdk --context env=$(ENV) $(if $(PROFILE),--profile $(PROFILE))
-param    = $(shell $(AWS) ssm get-parameter --name /calib/$(ENV)/$(1) --query Parameter.Value --output text)
+# a deployed value by name, looked up when the recipe runs; assign it (x=$$($(PARAM) name)) so a failed lookup stops the target
+PARAM   := ENV=$(ENV) REGION=$(REGION) PROFILE=$(PROFILE) scripts/param.sh
 
 .PHONY: help guard-prod install lint test build synth ci synth-pipeline pipeline region-check bootstrap diff deploy \
         db-test db-snapshot db-migrate db-status seed ai-eval smoke release logs destroy
@@ -71,22 +72,25 @@ db-test: ## Apply the migrations to a disposable PostgreSQL in Docker; check his
 	db/tests/run.sh
 
 db-snapshot: ## Manual cluster snapshot; the migrate function also takes one before prod migrations
-	id=$(call param,db/cluster-id); \
+	id=$$($(PARAM) db/cluster-id); \
 	$(AWS) rds create-db-cluster-snapshot --db-cluster-identifier $$id \
 	  --db-cluster-snapshot-identifier $$id-pre-$$(date +%Y%m%d%H%M) >/dev/null; \
 	$(AWS) rds wait db-cluster-snapshot-available --db-cluster-identifier $$id
 
 db-migrate: ## Apply pending SQL files from db/migrations (every deploy also runs them through a CDK trigger)
-	$(AWS) lambda invoke --function-name $(call param,fn/migrate) --cli-binary-format raw-in-base64-out \
+	fn=$$($(PARAM) fn/migrate); \
+	$(AWS) lambda invoke --function-name "$$fn" --cli-binary-format raw-in-base64-out \
 	  --payload '{"action":"up"}' .out.json >/dev/null && jq -e '.ok' .out.json
 
 db-status: ## List applied and pending migrations
-	$(AWS) lambda invoke --function-name $(call param,fn/migrate) --cli-binary-format raw-in-base64-out \
+	fn=$$($(PARAM) fn/migrate); \
+	$(AWS) lambda invoke --function-name "$$fn" --cli-binary-format raw-in-base64-out \
 	  --payload '{"action":"status"}' .out.json >/dev/null && jq . .out.json
 
 seed: guard-prod ## Load the register CSV for SITE: an upsert on site and tag, logged in history
-	$(AWS) s3 cp $(SEED) s3://$(call param,ops-bucket)/seed/$(notdir $(SEED)) --sse aws:kms
-	$(AWS) lambda invoke --function-name $(call param,fn/seed) --cli-binary-format raw-in-base64-out \
+	bucket=$$($(PARAM) ops-bucket); fn=$$($(PARAM) fn/seed); \
+	$(AWS) s3 cp $(SEED) "s3://$$bucket/seed/$(notdir $(SEED))" --sse aws:kms; \
+	$(AWS) lambda invoke --function-name "$$fn" --cli-binary-format raw-in-base64-out \
 	  --payload '{"key":"seed/$(notdir $(SEED))","site":"$(SITE)"}' .out.json >/dev/null && jq -e '.ok' .out.json
 
 # ---------- AI, checks and operations ----------
@@ -99,7 +103,9 @@ smoke: ## After a deploy: web health, API health, and a 401 without a token
 release: guard-prod deploy db-snapshot db-migrate smoke ## Manual promotion from a laptop if the pipeline is down
 
 logs: ## Tail a function's logs: make logs F=api
-	$(AWS) logs tail /aws/lambda/$(call param,fn/$(F)) --follow --since 15m
+	fn=$$($(PARAM) fn/$(F)); \
+	group=$$($(AWS) lambda get-function-configuration --function-name "$$fn" --query LoggingConfig.LogGroup --output text); \
+	$(AWS) logs tail "$$group" --follow --since 15m
 
 destroy: ## Remove a dev or test environment; the vault and snapshots are kept
 	@if [[ "$(ENV)" == "prod" ]]; then echo "prod is never destroyed from make"; exit 1; fi

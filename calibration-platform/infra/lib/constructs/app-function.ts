@@ -2,11 +2,11 @@ import { Duration, RemovalPolicy } from "aws-cdk-lib";
 import * as lambda from "aws-cdk-lib/aws-lambda";
 import * as nodejs from "aws-cdk-lib/aws-lambda-nodejs";
 import * as logs from "aws-cdk-lib/aws-logs";
-import * as ssm from "aws-cdk-lib/aws-ssm";
 import { Construct } from "constructs";
 import path from "node:path";
 import { ROOT, type EnvConfig } from "../config";
 import { nag } from "../nag";
+import { publishValue } from "./published-value";
 
 /**
  * Node.js 24 everywhere: Lambda, the web container (node:24-slim), CodeBuild (`n 24`) and .nvmrc.
@@ -74,10 +74,6 @@ export class AppFunction extends nodejs.NodejsFunction {
     nag.resource(this, [
       { id: "AwsSolutions-L1", reason: "Pinned to Node.js 24 LTS to match the web container and build image; see NODE_RUNTIME" },
     ]);
-    new ssm.StringParameter(this, "Name", {
-      parameterName: `/calib/${cfg.name}/fn/${shortName}`,
-      stringValue: this.functionName,
-      description: `Function behind make logs F=${shortName}`,
-    });
+    publishValue(this, "Name", cfg, `fn/${shortName}`, this.functionName, `Function behind make logs F=${shortName}`);
   }
 }

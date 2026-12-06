@@ -8,9 +8,9 @@ import * as logs from "aws-cdk-lib/aws-logs";
 import * as route53 from "aws-cdk-lib/aws-route53";
 import * as targets from "aws-cdk-lib/aws-route53-targets";
 import * as s3 from "aws-cdk-lib/aws-s3";
-import * as ssm from "aws-cdk-lib/aws-ssm";
 import { Construct } from "constructs";
 import { prefix, type EnvConfig } from "../config";
+import { publishValue } from "../constructs/published-value";
 import { SecureBucket } from "../constructs/secure-bucket";
 import { nag } from "../nag";
 
@@ -71,13 +71,19 @@ export class NetworkStack extends Stack {
     });
     nag.resource(accessLogs, [{ id: "AwsSolutions-S1", reason: "This is the access log bucket; logging it into itself would loop" }]);
 
-    // Internal ALB: only CloudFront's VPC origin, inside this VPC, can reach it
+    // Internal ALB, reached only through CloudFront's VPC origin. That traffic keeps CloudFront's own source addresses
+    // (130.176.x.x and others), not VPC addresses, so the rule names CloudFront's managed prefix list. The ALB is
+    // internal, so nothing else on those addresses can reach it.
     this.albSecurityGroup = new ec2.SecurityGroup(this, "AlbSecurityGroup", {
       vpc,
+      // unchanged on purpose: a new description replaces the group, which the web stack imports
       description: "Internal ALB: HTTP from inside the VPC (CloudFront VPC origin ENIs)",
       allowAllOutbound: true,
     });
-    this.albSecurityGroup.addIngressRule(ec2.Peer.ipv4(VPC_CIDR), ec2.Port.tcp(80), "CloudFront VPC origin");
+    const cloudFront = ec2.PrefixList.fromLookup(this, "CloudFrontOriginFacing", {
+      prefixListName: "com.amazonaws.global.cloudfront.origin-facing",
+    });
+    this.albSecurityGroup.addIngressRule(ec2.Peer.prefixList(cloudFront.prefixListId), ec2.Port.tcp(80), "CloudFront VPC origin");
 
     const alb = new elbv2.ApplicationLoadBalancer(this, "Alb", {
       vpc,
@@ -155,7 +161,7 @@ export class NetworkStack extends Stack {
       { id: "AwsSolutions-CFR5", reason: "The origin is an internal ALB reached through a CloudFront VPC origin; traffic never leaves the AWS network" },
     ]);
 
-    new ssm.StringParameter(this, "WebUrl", { parameterName: `/calib/${cfg.name}/web/url`, stringValue: this.appUrl });
+    publishValue(this, "WebUrl", cfg, "web/url", this.appUrl);
     this.appUrlOutput = new CfnOutput(this, "AppUrl", { value: this.appUrl });
   }
 }

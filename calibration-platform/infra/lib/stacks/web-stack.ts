@@ -54,7 +54,8 @@ export class WebStack extends Stack {
         streamPrefix: "web",
         logGroup: new logs.LogGroup(this, "Logs", {
           retention: cfg.logRetentionDays as logs.RetentionDays,
-          removalPolicy: cfg.prod ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY,
+          // kept even when a failed first deploy rolls the stack back, so the container output can still be read
+          removalPolicy: RemovalPolicy.RETAIN,
         }),
       }),
       environment: {

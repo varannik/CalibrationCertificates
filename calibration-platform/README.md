@@ -45,6 +45,7 @@ ai/
   evals/                 make ai-eval: fixed scenarios against Bedrock
 web/                     Next.js 16.5 app, Dockerfile, proxy.ts (sign-in check)
 scripts/smoke.sh         post-deploy checks
+scripts/param.sh         a deployed value by name (/calib/<env>/...): SSM, or the matching stack output
 docs/adr, docs/runbooks  decisions and what to do when something breaks
 ```
 
@@ -102,7 +103,8 @@ The access check on 2026-12-06 found the deploying user can create these resourc
 
 - It cannot assume the CDK bootstrap roles (`cdk-hnb659fds-*`). Ask for `sts:AssumeRole` on them, or deploy with a
   role that can.
-- It cannot read `/calib/*` SSM parameters, which `make logs`, `make seed`, `make db-*` and `make smoke` use.
+- It cannot read `/calib/*` SSM parameters. `make logs`, `make seed`, `make db-*` and `make smoke` look names up with
+  `scripts/param.sh`, which then reads the stack output carrying the same value (CloudFormation read is enough).
 - Elastic IPs: dev, test and prod together need 4 more; with 3 of 5 used, request a quota increase or set
   `natGateways` to 0 in test until it is needed.
 - VPCs: three more are needed; 2 of 5 were in use.

@@ -88,6 +88,12 @@ describe("dev environment", () => {
     stack("workflow").hasResourceProperties("AWS::Scheduler::Schedule", { ScheduleExpressionTimezone: "Asia/Dubai", ScheduleExpression: "cron(0 6 * * ? *)" });
     stack("workflow").hasResourceProperties("AWS::Scheduler::Schedule", { ScheduleExpressionTimezone: "Asia/Dubai", ScheduleExpression: "cron(0 7 ? * MON *)" });
   });
+
+  it("tells the seed function which sites exist", () => {
+    stack("data").hasResourceProperties("AWS::Lambda::Function", {
+      Environment: { Variables: Match.objectLike({ OPS_BUCKET: Match.anyValue(), SITES: "holcim,fujairah" }) },
+    });
+  });
 });
 
 describe("prod environment", () => {
