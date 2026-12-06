@@ -107,11 +107,23 @@ export class PipelineStack extends Stack {
         }),
         cache: codebuild.Cache.local(codebuild.LocalCacheMode.CUSTOM),
       });
-      (pr.node.defaultChild as codebuild.CfnProject).addPropertyOverride("Source.Auth", { Type: "CODECONNECTIONS", Resource: cfg.connectionArn });
-      pr.addToRolePolicy(new iam.PolicyStatement({
-        actions: ["codeconnections:UseConnection", "codeconnections:GetConnectionToken", "codestar-connections:UseConnection", "codestar-connections:GetConnectionToken"],
-        resources: [cfg.connectionArn],
-      }));
+      const project = pr.node.defaultChild as codebuild.CfnProject;
+      project.addPropertyOverride("Source.Auth", { Type: "CODECONNECTIONS", Resource: cfg.connectionArn });
+      // When CodeBuild creates the project it checks that the project's role may use the connection, so that permission
+      // is a policy of its own that the project waits for. (The role's default policy can't be waited for: it names
+      // the project's log group, so CloudFormation creates it after the project.)
+      if (!pr.role) throw new Error("PullRequestChecks: expected a project role");
+      const connectionPolicy = new iam.Policy(this, "PullRequestChecksConnection", {
+        roles: [pr.role],
+        statements: [new iam.PolicyStatement({
+          actions: [
+            "codeconnections:GetConnection", "codeconnections:GetConnectionToken", "codeconnections:UseConnection",
+            "codestar-connections:GetConnection", "codestar-connections:GetConnectionToken", "codestar-connections:UseConnection",
+          ],
+          resources: [cfg.connectionArn],
+        })],
+      });
+      project.addResourceDependency(connectionPolicy.node.defaultChild as iam.CfnPolicy);
       nag.resource(pr, [
         { id: "AwsSolutions-CB4", reason: "Build outputs are not kept; the project only reports pass or fail on the pull request" },
         { id: "AwsSolutions-IAM5", reason: "CDK grants CodeBuild its own log group and report-group wildcards" },
