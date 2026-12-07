@@ -1,0 +1,207 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import * as THREE from "three";
+
+/**
+ * Three ring bands of black glass whose rims catch the light in two colours from the 44.01 palette, Olivine and Calcite. They tumble slowly, lean towards
+ * the pointer, and swing into line when `align` is set: the instruments coming into calibration. `launch` flies the
+ * camera into them before the page changes.
+ */
+interface Props {
+  mode?: "hero" | "calm";
+  align?: boolean;
+  launch?: boolean;
+}
+
+/* radius, band width and thickness, starting tilt (rad), tumble speed (rad/s) and where each ring's colours start */
+/* Olivine-400 and Calcite, as raw sRGB: the shader writes its colour straight out */
+const srgb = (hex: number) => new THREE.Vector3(((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255);
+const OLIVINE = 0x9ead69, CALCITE = 0xeadac7;
+
+const RINGS = [
+  { r: 2.6, w: 0.14, d: 0.06, tilt: [1.05, 0.3, -0.5], spin: [0.09, 0.06, 0.012], hue: 0.0 },
+  { r: 1.95, w: 0.11, d: 0.05, tilt: [0.95, -0.2, -0.45], spin: [-0.07, 0.11, -0.015], hue: 0.31 },
+  { r: 1.12, w: 0.075, d: 0.04, tilt: [0.5, 0.7, -0.85], spin: [0.14, -0.09, 0.03], hue: 0.62 },
+] as const;
+
+const VERTEX = /* glsl */ `
+  varying vec3 vN;
+  varying vec3 vV;
+  varying vec3 vP;
+  varying vec3 vLN;
+  void main() {
+    vP = position;
+    vLN = normal;
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    vN = normalize(normalMatrix * normal);
+    vV = normalize(-mv.xyz);
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+
+const FRAGMENT = /* glsl */ `
+  uniform float uTime;
+  uniform float uHue;
+  uniform float uGlow;
+  uniform vec3 uA;
+  uniform vec3 uB;
+  varying vec3 vN;
+  varying vec3 vV;
+  varying vec3 vP;
+  varying vec3 vLN;
+  void main() {
+    vec3 n = normalize(vN), v = normalize(vV);
+    float ndv = clamp(abs(dot(n, v)), 0.0, 1.0);
+    float around = atan(vP.y, vP.x) / 6.28318;
+    float rimSide = 1.0 - abs(normalize(vLN).z);            // 1 on the rims, 0 on the flat faces
+    // each rim drifts between the two colours around the ring and with the viewing angle
+    float k = 0.5 + 0.5 * sin(6.28318 * (around + uHue + uTime * 0.035) + (1.0 - ndv) * 2.2);
+    vec3 hue = mix(uA, uB, k);
+    vec3 r = reflect(-v, n);
+    // the rims light up only where they reflect one of two soft lights, so bright arcs travel as the rings turn
+    float catchLight = pow(max(dot(r, normalize(vec3(-0.35, 0.75, 0.55))), 0.0), 3.0)
+                     + 0.7 * pow(max(dot(r, normalize(vec3(0.7, -0.25, 0.6))), 0.0), 3.0);
+    float rim = rimSide * (0.1 + 1.3 * catchLight + 0.3 * pow(1.0 - ndv, 2.0));
+    float sky = pow(max(r.y, 0.0), 2.0);                     // a soft studio sky reflected in the black faces
+    float sheen = (1.0 - rimSide) * (0.03 + 0.1 * sky + 0.3 * pow(1.0 - ndv, 4.0));
+    float spec = pow(max(dot(n, normalize(normalize(vec3(-0.35, 0.75, 0.55)) + v)), 0.0), 70.0);
+    vec3 col = vec3(0.012) + hue * rim * uGlow + vec3(sheen) + hue * sheen * 0.6 + vec3(0.8) * spec;
+    gl_FragColor = vec4(col, 1.0);
+  }
+`;
+
+function ringGeometry(r: number, w: number, d: number) {
+  const shape = new THREE.Shape();
+  shape.absarc(0, 0, r, 0, Math.PI * 2, false);
+  const hole = new THREE.Path();
+  hole.absarc(0, 0, r - w, 0, Math.PI * 2, true);
+  shape.holes.push(hole);
+  const g = new THREE.ExtrudeGeometry(shape, {
+    depth: d, bevelEnabled: true, bevelThickness: d * 0.3, bevelSize: d * 0.3, bevelSegments: 3, curveSegments: 240,
+  });
+  g.translate(0, 0, -d / 2);
+  return g;
+}
+
+export default function Rings({ mode = "hero", align = false, launch = false }: Props) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const live = useRef({ align, launch });
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => { live.current = { align, launch }; }, [align, launch]);
+
+  useEffect(() => {
+    const el = canvas.current;
+    if (!el) return;
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ canvas: el, antialias: true, alpha: true, powerPreference: "high-performance" });
+    } catch {
+      setFailed(true);
+      return;
+    }
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    renderer.setClearColor(0x000000, 0);
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
+    const baseZ = 10;
+    camera.position.z = baseZ;
+    const group = new THREE.Group();
+    scene.add(group);
+
+    const glow = mode === "hero" ? 1.15 : 0.8;
+    const geos = RINGS.map((c) => ringGeometry(c.r, c.w, c.d));
+    const mats = RINGS.map((c) => new THREE.ShaderMaterial({
+      vertexShader: VERTEX, fragmentShader: FRAGMENT,
+      uniforms: { uTime: { value: 0 }, uHue: { value: c.hue }, uGlow: { value: glow }, uA: { value: srgb(OLIVINE) }, uB: { value: srgb(CALCITE) } },
+    }));
+    const meshes = geos.map((g, i) => { const m = new THREE.Mesh(g, mats[i]); group.add(m); return m; });
+
+    const resize = () => {
+      const w = el.clientWidth, h = el.clientHeight;
+      if (!w || !h) return;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      if (w / h >= 1.1) { group.position.set(mode === "hero" ? 1.7 : 2.3, 0, 0); group.scale.setScalar(1); }
+      else {
+        // portrait: fit the outer ring to the visible width, a little cropped for depth
+        const halfW = Math.tan((camera.fov * Math.PI) / 360) * baseZ * camera.aspect;
+        group.position.set(0, mode === "hero" ? 1.25 : 0.4, 0);
+        group.scale.setScalar(Math.min(mode === "hero" ? 0.78 : 0.95, (1.15 * halfW) / RINGS[0].r));
+      }
+    };
+    const ro = new ResizeObserver(resize);
+    ro.observe(el);
+    resize();
+
+    let tx = 0, ty = 0;
+    const onMove = (e: PointerEvent) => {
+      if (reduce || e.pointerType === "touch") return;
+      tx = (e.clientX / window.innerWidth) * 2 - 1;
+      ty = (e.clientY / window.innerHeight) * 2 - 1;
+    };
+    window.addEventListener("pointermove", onMove);
+
+    const qFree = new THREE.Quaternion();
+    const qAlign = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.42, -0.5, 0));
+    const euler = new THREE.Euler();
+    let t = 0, a = 0, l = 0, px = 0, py = 0, raf = 0, last = performance.now();
+    const frame = () => {
+      raf = requestAnimationFrame(frame);
+      const now = performance.now(), dt = Math.min((now - last) / 1000, 0.05);
+      last = now;
+      if (document.hidden) return;
+      t += dt * (reduce ? 0.2 : mode === "calm" ? 0.6 : 1);
+      const want = live.current.align || live.current.launch ? 1 : 0;
+      a += (want - a) * Math.min(1, dt * 2.2);
+      l += ((live.current.launch ? 1 : 0) - l) * Math.min(1, dt * 2.6);
+      const s = a * a * (3 - 2 * a);
+      meshes.forEach((m, i) => {
+        const c = RINGS[i];
+        euler.set(c.tilt[0] + c.spin[0] * t, c.tilt[1] + c.spin[1] * t, c.tilt[2] + c.spin[2] * t);
+        qFree.setFromEuler(euler);
+        m.quaternion.slerpQuaternions(qFree, qAlign, s);
+        mats[i].uniforms.uTime.value = t;
+        mats[i].uniforms.uGlow.value = glow * (1 + 0.25 * s + 0.8 * l);
+      });
+      px += (tx - px) * Math.min(1, dt * 3);
+      py += (ty - py) * Math.min(1, dt * 3);
+      group.rotation.set(py * 0.22, px * 0.32, 0);
+      camera.position.z = baseZ - l * (baseZ - 3.2);
+      renderer.render(scene, camera);
+    };
+    frame();
+
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      window.removeEventListener("pointermove", onMove);
+      geos.forEach((g) => g.dispose());
+      mats.forEach((m) => m.dispose());
+      renderer.dispose();
+    };
+  }, [mode]);
+
+  if (failed) {
+    // no WebGL: three still ellipses in the same colours
+    return (
+      <svg className="rings" viewBox="0 0 1000 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs>
+          <linearGradient id="ringsFallback" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#9ead69" />
+            <stop offset="1" stopColor="#eadac7" />
+          </linearGradient>
+        </defs>
+        <g fill="none" stroke="url(#ringsFallback)" opacity="0.75">
+          <ellipse cx="660" cy="400" rx="190" ry="350" strokeWidth="7" transform="rotate(-28 660 400)" />
+          <ellipse cx="660" cy="410" rx="140" ry="260" strokeWidth="6" transform="rotate(-32 660 410)" />
+          <ellipse cx="670" cy="400" rx="80" ry="150" strokeWidth="5" transform="rotate(30 670 400)" />
+        </g>
+      </svg>
+    );
+  }
+  return <canvas ref={canvas} className="rings" aria-hidden="true" />;
+}

@@ -93,6 +93,10 @@ export class IdentityStack extends Stack {
     const client = pool.addClient("Web", {
       userPoolClientName: `${p}-web`,
       generateSecret: false, // PKCE authorisation code flow, run server-side by the Next.js app
+      // The app's own sign-in screens post to its server, which calls Cognito with USER_PASSWORD_AUTH and keeps the
+      // tokens in HttpOnly cookies. SRP stays on for tools. 15 minutes per step leaves time to install an authenticator.
+      authFlows: { userPassword: true, userSrp: true },
+      authSessionValidity: Duration.minutes(15),
       oAuth: {
         flows: { authorizationCodeGrant: true },
         scopes: [cognito.OAuthScope.OPENID, cognito.OAuthScope.EMAIL, cognito.OAuthScope.PROFILE],

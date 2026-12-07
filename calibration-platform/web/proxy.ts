@@ -1,16 +1,23 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 /**
- * Runs before every page: without Cognito session cookies, send the person to sign in. Token validity is checked
- * again on the server for each request (fetchAuthSession) and by the API's JWT authorizer.
+ * Runs before every page. The front page, sign-in and signed-out pages are public; anything else needs the Cognito
+ * session cookies, or the visitor goes to /sign-in and comes back afterwards. Signed-in people skip the sign-in page.
+ * Token validity is checked again on the server for each request (fetchAuthSession) and by the API's JWT authorizer.
  */
+const PUBLIC = new Set(["/", "/sign-in", "/signed-out"]);
+
 export function proxy(request: NextRequest) {
+  const { pathname, search } = request.nextUrl;
   const signedIn = request.cookies.getAll().some((c) => c.name.startsWith("CognitoIdentityServiceProvider.") && c.name.endsWith(".accessToken"));
-  if (signedIn) return NextResponse.next();
-  return NextResponse.redirect(new URL("/api/auth/sign-in", request.url));
+  if (pathname === "/sign-in" && signedIn) return NextResponse.redirect(new URL("/dashboard", request.url));
+  if (signedIn || PUBLIC.has(pathname)) return NextResponse.next();
+  const to = new URL("/sign-in", request.url);
+  to.searchParams.set("next", pathname + search);
+  return NextResponse.redirect(to);
 }
 
 export const config = {
-  // everything except auth routes, health, the signed-out page and static files
-  matcher: ["/((?!api/auth|api/health|signed-out|_next/static|_next/image|favicon.ico).*)"],
+  // everything except the auth API, health, and static files
+  matcher: ["/((?!api/auth|api/health|_next/static|_next/image|favicon.ico).*)"],
 };

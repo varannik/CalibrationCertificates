@@ -89,6 +89,13 @@ describe("dev environment", () => {
     stack("workflow").hasResourceProperties("AWS::Scheduler::Schedule", { ScheduleExpressionTimezone: "Asia/Dubai", ScheduleExpression: "cron(0 7 ? * MON *)" });
   });
 
+  it("lets the app's own sign-in screens use password sign-in, with 15 minutes per step", () => {
+    stack("identity").hasResourceProperties("AWS::Cognito::UserPoolClient", {
+      ExplicitAuthFlows: Match.arrayWith(["ALLOW_USER_PASSWORD_AUTH", "ALLOW_USER_SRP_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"]),
+      AuthSessionValidity: 15,
+    });
+  });
+
   it("lets make web sign in from localhost in dev", () => {
     stack("identity").hasResourceProperties("AWS::Cognito::UserPoolClient", {
       CallbackURLs: Match.arrayWith(["http://localhost:3000/api/auth/sign-in-callback"]),

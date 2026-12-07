@@ -7,7 +7,7 @@ laptops and the pipeline.
 | Layer | What runs |
 |---|---|
 | Web | Next.js 16.5 (App Router, standalone server) on ECS Fargate (Graviton), behind an internal ALB, reached only through CloudFront with WAF and a VPC origin |
-| Sign-in | Cognito user pool (Plus plan) federated to Entra ID with SAML; a pre-token Lambda puts `app_roles` and `app_sites` into the token |
+| Sign-in | The app's own sign-in screens with a required authenticator-app code (TOTP), run server-side against a Cognito user pool (Plus plan) that can federate Entra ID with SAML; tokens stay in HttpOnly cookies (ADR 0007); a pre-token Lambda puts `app_roles` and `app_sites` into the token |
 | API | API Gateway HTTP API with a Cognito JWT authorizer, one router Lambda (Node.js 24), Cedar policies in Verified Permissions |
 | Data | Aurora PostgreSQL 17 Serverless v2 through the Data API; append-only history; row-level security per site |
 | Certificates | S3 vault with versioning and Object Lock (compliance mode in prod), malware scanning with GuardDuty, presigned upload and download |
@@ -43,7 +43,7 @@ authz/                   Cedar schema, one policy per file, validation and allow
 ai/
   prompts/audit-plan.ts  system prompt, output schema, prompt version
   evals/                 make ai-eval: fixed scenarios against Bedrock
-web/                     Next.js 16.5 app, Dockerfile, proxy.ts (sign-in check)
+web/                     Next.js 16.5 app: front page (/), sign-in (/sign-in, /api/auth/flow), register (/dashboard), proxy.ts
 scripts/smoke.sh         post-deploy checks
 scripts/param.sh         a deployed value by name (/calib/<env>/...): SSM, or the matching stack output
 docs/adr, docs/runbooks  decisions and what to do when something breaks
