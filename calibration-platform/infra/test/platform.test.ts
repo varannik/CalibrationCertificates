@@ -89,6 +89,13 @@ describe("dev environment", () => {
     stack("workflow").hasResourceProperties("AWS::Scheduler::Schedule", { ScheduleExpressionTimezone: "Asia/Dubai", ScheduleExpression: "cron(0 7 ? * MON *)" });
   });
 
+  it("lets make web sign in from localhost in dev", () => {
+    stack("identity").hasResourceProperties("AWS::Cognito::UserPoolClient", {
+      CallbackURLs: Match.arrayWith(["http://localhost:3000/api/auth/sign-in-callback"]),
+      LogoutURLs: Match.arrayWith(["http://localhost:3000/api/auth/sign-out-callback"]),
+    });
+  });
+
   it("tells the seed function which sites exist", () => {
     stack("data").hasResourceProperties("AWS::Lambda::Function", {
       Environment: { Variables: Match.objectLike({ OPS_BUCKET: Match.anyValue(), SITES: "holcim,fujairah" }) },
@@ -113,5 +120,11 @@ describe("prod environment", () => {
 
   it("copies backups to a logically air-gapped vault", () => {
     stack("data").resourceCountIs("AWS::Backup::LogicallyAirGappedBackupVault", 1);
+  });
+
+  it("returns from sign-in only to the app's own address, never localhost", () => {
+    const clients = stack("identity").findResources("AWS::Cognito::UserPoolClient");
+    assert.ok(Object.keys(clients).length > 0);
+    assert.ok(!JSON.stringify(clients).includes("localhost"));
   });
 });

@@ -66,6 +66,7 @@ make deploy ENV=dev              # all ten stacks; prod needs CONFIRM=yes
 make seed ENV=dev SITE=holcim    # load db/seed/register.csv
 make user ENV=dev EMAIL=a@b.com ROLE=manager SITE=holcim   # add a person, or change their role and sites
 make users ENV=dev               # everyone in the user pool, with role and sites
+make web ENV=dev                 # the web app on http://localhost:3000, signing in through dev Cognito, data from the dev API
 make smoke ENV=dev
 make logs ENV=dev F=api          # api, migrate, seed, pre-token, due-check, audit-planner, briefing, malware-result
 make pipeline                    # create the pipeline once; it then updates itself from main

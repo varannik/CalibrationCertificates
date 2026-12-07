@@ -15,6 +15,9 @@ export interface IdentityStackProps extends StackProps {
   authCertificate?: acm.ICertificate;
 }
 
+/** `make web` runs the Next.js app here; dev's Cognito client accepts it (Cognito allows plain http only for localhost). */
+export const LOCAL_WEB_ORIGIN = "http://localhost:3000";
+
 /** Roles a person can hold; with sites they become the app_roles and app_sites claims. */
 export const ROLES = ["viewer", "technician", "quality", "manager"] as const;
 
@@ -85,14 +88,16 @@ export class IdentityStack extends Stack {
       providers.push(cognito.UserPoolClientIdentityProvider.COGNITO);
     }
 
+    // Where sign-in may return to. In dev only, also the laptop address that `make web` runs the app on.
+    const webOrigins = cfg.name === "dev" ? [appUrl, LOCAL_WEB_ORIGIN] : [appUrl];
     const client = pool.addClient("Web", {
       userPoolClientName: `${p}-web`,
       generateSecret: false, // PKCE authorisation code flow, run server-side by the Next.js app
       oAuth: {
         flows: { authorizationCodeGrant: true },
         scopes: [cognito.OAuthScope.OPENID, cognito.OAuthScope.EMAIL, cognito.OAuthScope.PROFILE],
-        callbackUrls: [`${appUrl}/api/auth/sign-in-callback`],
-        logoutUrls: [`${appUrl}/api/auth/sign-out-callback`],
+        callbackUrls: webOrigins.map((o) => `${o}/api/auth/sign-in-callback`),
+        logoutUrls: webOrigins.map((o) => `${o}/api/auth/sign-out-callback`),
       },
       supportedIdentityProviders: providers,
       accessTokenValidity: Duration.minutes(60),
@@ -125,6 +130,7 @@ export class IdentityStack extends Stack {
 
     publishValue(this, "UserPoolIdParam", cfg, "auth/user-pool-id", pool.userPoolId);
     publishValue(this, "ClientIdParam", cfg, "auth/web-client-id", client.userPoolClientId);
+    publishValue(this, "AuthDomainParam", cfg, "auth/domain", this.authDomain);
     new CfnOutput(this, "UserPoolId", { value: pool.userPoolId });
     new CfnOutput(this, "SignInDomain", { value: this.authDomain });
   }

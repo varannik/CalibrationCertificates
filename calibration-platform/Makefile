@@ -16,7 +16,7 @@ CDK     := npx cdk --context env=$(ENV) $(if $(PROFILE),--profile $(PROFILE))
 PARAM   := ENV=$(ENV) REGION=$(REGION) PROFILE=$(PROFILE) scripts/param.sh
 
 .PHONY: help guard-prod install lint test build synth ci synth-pipeline pipeline region-check bootstrap diff deploy \
-        db-test db-snapshot db-migrate db-status seed user users ai-eval smoke release logs destroy
+        db-test db-snapshot db-migrate db-status seed user users web ai-eval smoke release logs destroy
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-15s %s\n", $$1, $$2}'
@@ -101,6 +101,14 @@ user: guard-prod ## Add a person or change their access: EMAIL=you@company.com R
 
 users: ## List the people in the user pool with their status, role and sites
 	@ENV=$(ENV) REGION=$(REGION) PROFILE=$(PROFILE) scripts/users.sh list
+
+# ---------- local web app ----------
+web: ## Run the web app on http://localhost:3000 with dev sign-in and the dev API; edits reload live
+	@if [[ "$(ENV)" != "dev" ]]; then echo "make web runs against dev only: only dev's Cognito client accepts localhost"; exit 1; fi
+	pool=$$($(PARAM) auth/user-pool-id); client=$$($(PARAM) auth/web-client-id); \
+	domain=$$($(PARAM) auth/domain); api=$$($(PARAM) api/url); \
+	USER_POOL_ID=$$pool USER_POOL_CLIENT_ID=$$client AUTH_DOMAIN=$$domain API_URL=$$api \
+	AMPLIFY_APP_ORIGIN=http://localhost:3000 APP_ENV=$(ENV) npm run dev -w web -- --port 3000
 
 # ---------- AI, checks and operations ----------
 ai-eval: ## Run the planner prompt against fixed cases (calls Bedrock in REGION)
