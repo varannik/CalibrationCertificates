@@ -19,7 +19,9 @@ check() { # name, expected status, url
 }
 
 check "web health"            200 "$WEB_URL/api/health"
-check "web asks for sign-in"  307 "$WEB_URL/"
+check "web front page"        200 "$WEB_URL/"
+check "web sign-in page"      200 "$WEB_URL/sign-in"
+check "web asks for sign-in"  307 "$WEB_URL/dashboard"
 check "api health"            200 "$API_URL/health"
 check "api without a token"   401 "$API_URL/v1/instruments?site=holcim"
 exit "$fail"
