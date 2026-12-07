@@ -7,11 +7,13 @@ SHELL         := /bin/bash -eu -o pipefail
 ENV     ?= dev
 REGION  ?= eu-west-2
 PROFILE ?=
-STACKS  ?= --all
+STACKS  ?=
 SEED    ?= db/seed/register.csv
 SITE    ?= holcim
 AWS     := aws --region $(REGION) $(if $(PROFILE),--profile $(PROFILE))
 CDK     := npx cdk --context env=$(ENV) $(if $(PROFILE),--profile $(PROFILE))
+# stacks sit at calib-pipeline/<env>/<id>, as in the pipeline; STACKS takes ids (STACKS="identity web"), empty = all ten
+SELECT  = $(if $(STACKS),$(foreach s,$(STACKS),'calib-pipeline/$(ENV)/$(s)'),'calib-pipeline/$(ENV)/*')
 # a deployed value by name, looked up when the recipe runs; assign it (x=$$($(PARAM) name)) so a failed lookup stops the target
 PARAM   := ENV=$(ENV) REGION=$(REGION) PROFILE=$(PROFILE) scripts/param.sh
 
@@ -62,10 +64,10 @@ bootstrap: ## One-time CDK bootstrap in the home region and us-east-1
 	$(CDK) bootstrap aws://$$acct/$(REGION) aws://$$acct/us-east-1
 
 diff: ## Show what a deploy would change
-	$(CDK) diff $(STACKS)
+	$(CDK) diff $(SELECT)
 
-deploy: guard-prod ## Deploy the stacks (all by default, or STACKS=calib-dev-api)
-	$(CDK) deploy $(STACKS) --require-approval $(if $(CI),never,broadening) --outputs-file cdk-outputs.$(ENV).json
+deploy: guard-prod ## Deploy the stacks: all ten, or STACKS=identity (with what it depends on)
+	$(CDK) deploy $(SELECT) --require-approval $(if $(CI),never,broadening) --outputs-file cdk-outputs.$(ENV).json
 
 # ---------- database ----------
 db-test: ## Apply the migrations to a disposable PostgreSQL in Docker; check history and row security
@@ -126,4 +128,4 @@ logs: ## Tail a function's logs: make logs F=api
 
 destroy: ## Remove a dev or test environment; the vault and snapshots are kept
 	@if [[ "$(ENV)" == "prod" ]]; then echo "prod is never destroyed from make"; exit 1; fi
-	$(CDK) destroy --all --force
+	$(CDK) destroy $(SELECT) --force

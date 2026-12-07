@@ -79,6 +79,14 @@ export interface PipelineConfig {
 
 const ACCOUNT = /^\d{12}$/;
 
+/**
+ * Construct id of the pipeline stack. Laptop deploys nest their stage under a construct with the same id, so both
+ * paths give every resource the same construct path (calib-pipeline/<env>/<stack>/...). CDK derives some names from
+ * that path (the scaling policy, the DB secret's logical id, rotation functions), and they must not change between
+ * a laptop deploy and a pipeline deploy.
+ */
+export const PIPELINE_ID = "calib-pipeline";
+
 function read<T>(file: string): T {
   return JSON.parse(readFileSync(path.join(ROOT, "infra", "config", file), "utf8")) as T;
 }
