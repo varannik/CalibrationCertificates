@@ -22,15 +22,18 @@ export async function getCertificate(db: Db, id: string): Promise<CertificateRow
   );
 }
 
+/** Appends to the history and returns the new event's id. */
 export async function logEvent(
   db: Db,
   e: { instrumentId: string; kind: string; actor: string; changes?: object[]; certificateId?: string | null; result?: string | null; note?: string | null },
-) {
-  await db.exec(
+): Promise<number> {
+  const row = await db.one<{ id: number }>(
     `insert into calibration_event (instrument_id, kind, actor, changes, certificate_id, result, note)
-     values (cast(:instrument as uuid), :kind, :actor, cast(:changes as jsonb), cast(:cert as uuid), :result, :note)`,
+     values (cast(:instrument as uuid), :kind, :actor, cast(:changes as jsonb), cast(:cert as uuid), :result, :note)
+     returning id`,
     { instrument: e.instrumentId, kind: e.kind, actor: e.actor, changes: e.changes ?? [], cert: e.certificateId ?? null, result: e.result ?? null, note: e.note ?? null },
   );
+  return Number(row!.id);
 }
 
 /**

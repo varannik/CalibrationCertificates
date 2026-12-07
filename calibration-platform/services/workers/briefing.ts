@@ -25,7 +25,7 @@ const spokenDate = (iso: string) =>
 function fallbackScript(site: string, r: Recommendation): string {
   return [
     `Good morning. This is the calibration briefing for ${site}.`,
-    `The recommended audit date is ${spokenDate(r.audit_on)}.`,
+    `The audit is on ${spokenDate(r.audit_on)}.`,
     `Without action, ${r.readiness_without_pct} percent of instruments would be in calibration on that day; with the plan, ${r.readiness_with_pct} percent.`,
     `The calibration campaign runs from ${spokenDate(r.campaign_start)} to ${spokenDate(r.campaign_end)}.`,
     "The full plan and the list of instruments are in the calibration register.",

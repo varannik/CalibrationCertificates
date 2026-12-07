@@ -3,6 +3,9 @@ export interface Principal {
   sub: string;
   roles: string[];
   sites: string[];
+  /** For the history's display names only; never used to decide access. */
+  name?: string;
+  email?: string;
 }
 
 export const ROLES = ["viewer", "technician", "quality", "manager"] as const;
@@ -17,10 +20,14 @@ const split = (v: unknown) =>
 /** Reads the claims API Gateway passes from a validated JWT. Missing claims mean no roles and no sites. */
 export function principalFromClaims(claims: Record<string, unknown> | undefined): Principal {
   if (!claims?.sub) throw new Error("No subject in token");
+  const text = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : undefined);
+  const name = text(claims.app_name, 120), email = text(claims.app_email, 200);
   return {
     sub: String(claims.sub),
     roles: split(claims.app_roles).filter((r): r is Role => (ROLES as readonly string[]).includes(r)),
     sites: split(claims.app_sites),
+    ...(name ? { name } : {}),
+    ...(email ? { email } : {}),
   };
 }
 

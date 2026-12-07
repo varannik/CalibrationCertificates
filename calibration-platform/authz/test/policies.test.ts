@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { cedar, policies, schema } from "../cedar";
 import type { Entities } from "@cedar-policy/cedar-wasm/nodejs";
 
-type Res = { type: "Site" | "Instrument" | "CertificateVersion" | "Recommendation"; site: string; uploadedBy?: string };
+type Res = { type: "Site" | "Instrument" | "CertificateVersion" | "Recommendation" | "CalibrationReview"; site: string; uploadedBy?: string; recordedBy?: string };
 
 function decide(user: { id: string; roles: string[]; sites: string[] }, action: string, res: Res) {
   const resourceUid = { type: `Calibration::${res.type}`, id: "r1" };
@@ -12,11 +12,13 @@ function decide(user: { id: string; roles: string[]; sites: string[] }, action: 
     ...["viewer", "technician", "quality", "manager"].map((r) => ({ uid: { type: "Calibration::Role", id: r }, attrs: {}, parents: [] })),
     {
       uid: resourceUid,
-      attrs: res.type === "CertificateVersion" ? { site: res.site, uploadedBy: { __entity: { type: "Calibration::User", id: res.uploadedBy ?? "nobody" } } } : { site: res.site },
+      attrs: res.type === "CertificateVersion" ? { site: res.site, uploadedBy: { __entity: { type: "Calibration::User", id: res.uploadedBy ?? "nobody" } } }
+        : res.type === "CalibrationReview" ? { site: res.site, recordedBy: { __entity: { type: "Calibration::User", id: res.recordedBy ?? "nobody" } } }
+        : { site: res.site },
       parents: [],
     },
   ];
-  if (res.uploadedBy && res.uploadedBy !== user.id) entities.push({ uid: { type: "Calibration::User", id: res.uploadedBy }, attrs: { sites: [] }, parents: [] });
+  for (const other of [res.uploadedBy, res.recordedBy]) if (other && other !== user.id) entities.push({ uid: { type: "Calibration::User", id: other }, attrs: { sites: [] }, parents: [] });
   const answer = cedar.isAuthorized({
     principal: { type: "Calibration::User", id: user.id },
     action: { type: "Calibration::Action", id: action },
@@ -67,6 +69,29 @@ describe("Cedar policies", () => {
     assert.equal(decide(manager, "DecideRecommendation", rec), "allow");
     assert.equal(decide(quality, "DecideRecommendation", rec), "allow");
     assert.equal(decide(tech, "DecideRecommendation", rec), "deny");
+  });
+
+  it("keeps the audit date to quality engineers at their own site", () => {
+    const site = (s = "holcim"): Res => ({ type: "Site", site: s });
+    assert.equal(decide(quality, "SetAuditDate", site()), "allow");
+    assert.equal(decide(quality, "SetAuditDate", site("fujairah")), "deny");
+    assert.equal(decide(tech, "SetAuditDate", site()), "deny");
+    assert.equal(decide(manager, "SetAuditDate", site()), "deny");
+  });
+
+  it("applies four eyes to rejecting a replacement", () => {
+    const cert = (uploadedBy: string): Res => ({ type: "CertificateVersion", site: "holcim", uploadedBy });
+    assert.equal(decide(quality, "RejectReplacement", cert("tech")), "allow");
+    assert.equal(decide(quality, "RejectReplacement", cert("qe")), "deny");
+    assert.equal(decide(tech, "RejectReplacement", cert("someone")), "deny");
+  });
+
+  it("has out-of-tolerance reviews closed by a quality engineer who did not record the calibration", () => {
+    const review = (recordedBy: string, site = "holcim"): Res => ({ type: "CalibrationReview", site, recordedBy });
+    assert.equal(decide(quality, "ReviewCalibration", review("tech")), "allow");
+    assert.equal(decide(quality, "ReviewCalibration", review("qe")), "deny");
+    assert.equal(decide(quality, "ReviewCalibration", review("tech", "fujairah")), "deny");
+    assert.equal(decide(tech, "ReviewCalibration", review("someone")), "deny");
   });
 
   it("never allows deleting history or certificate versions", () => {

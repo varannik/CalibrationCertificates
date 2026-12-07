@@ -2,7 +2,7 @@ import { AnthropicBedrock } from "@anthropic-ai/bedrock-sdk";
 import { PROMPT_VERSION, SYSTEM_PROMPT, recommendationSchema, type ModelRecommendation } from "../../ai/prompts/audit-plan";
 import { transaction } from "../shared/db";
 import { logger } from "../shared/logger";
-import { computeFacts, loadInstrumentFacts, saveRecommendation, type Facts } from "../shared/planner";
+import { computeFacts, loadAuditDate, loadInstrumentFacts, saveRecommendation, type Facts } from "../shared/planner";
 import { allSites, todayInDubai } from "../shared/sites";
 
 // Bedrock runtime in London: Claude Opus 5.5 called by its bare ID is processed in-region
@@ -50,8 +50,12 @@ export const handler = async (event: { site: string }) => {
   if (!allSites().includes(site)) throw new Error(`Unknown site ${site}`);
 
   const today = todayInDubai();
-  const rows = await transaction((db) => loadInstrumentFacts(db, site), { sites: [site] });
-  const facts = computeFacts(site, today, rows, CAPACITY); // every date and number comes from here
+  const { rows, auditOn } = await transaction(
+    async (db) => ({ rows: await loadInstrumentFacts(db, site), auditOn: await loadAuditDate(db, site) }),
+    { sites: [site] },
+  );
+  // Plans toward the audit date a quality engineer entered; with none, there is nothing to plan this week
+  const facts = computeFacts(site, today, rows, CAPACITY, auditOn); // every date and number comes from here
   const { answer, modelId } = await explain(facts);
 
   const recommendationId = await transaction(

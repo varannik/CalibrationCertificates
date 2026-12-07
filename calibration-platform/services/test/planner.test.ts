@@ -34,6 +34,22 @@ describe("computeFacts", () => {
     assert.ok(facts.candidates.every((c) => c.feasible));
   });
 
+  it("plans toward the audit date a quality engineer entered", () => {
+    const set = computeFacts("holcim", today, [...rows(22, "2026-11-01"), ...rows(30, "2026-12-20"), ...rows(74, "2027-09-01")], 20, "2027-03-22");
+    assert.deepEqual(set.candidates.map((c) => c.audit_on), ["2027-03-22"]);
+    assert.equal(set.computed_choice, "2027-03-22");
+    assert.equal(set.candidates[0].must_calibrate, 52);
+    assert.ok(set.candidates[0].campaign.end < "2027-03-22");
+  });
+
+  it("plans nothing until an audit date is entered, or when it has passed", () => {
+    const facts = (on: string | null) => computeFacts("holcim", today, rows(10, "2027-01-10"), 20, on);
+    assert.equal(facts(null).candidates.length, 0);
+    assert.equal(facts(null).computed_choice, null);
+    assert.equal(facts("2026-12-01").candidates.length, 0);
+    assert.equal(facts(null).totals.instruments, 10);
+  });
+
   it("handles a site with no instruments", () => {
     const empty = computeFacts("fujairah", today, [], 20);
     assert.equal(empty.totals.instruments, 0);

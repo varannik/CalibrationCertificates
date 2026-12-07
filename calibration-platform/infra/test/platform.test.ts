@@ -59,7 +59,15 @@ describe("dev environment", () => {
   it("validates Cedar policies strictly in Verified Permissions", () => {
     const api = stack("api");
     api.hasResourceProperties("AWS::VerifiedPermissions::PolicyStore", { ValidationSettings: { Mode: "STRICT" } });
-    assert.equal(Object.keys(api.findResources("AWS::VerifiedPermissions::Policy")).length, 7);
+    assert.equal(Object.keys(api.findResources("AWS::VerifiedPermissions::Policy")).length, 10);
+  });
+
+  it("lets the API call only the in-region model, for Ask", () => {
+    const api = stack("api");
+    const statements = Object.values(api.findResources("AWS::IAM::Policy")).flatMap((p) => (p as { Properties: { PolicyDocument: { Statement: { Action: unknown; Resource: unknown }[] } } }).Properties.PolicyDocument.Statement);
+    const bedrock = statements.filter((s) => s.Action === "bedrock:InvokeModel");
+    assert.equal(bedrock.length, 1);
+    assert.match(JSON.stringify(bedrock[0].Resource), /foundation-model\/anthropic\.claude-opus-5-5/);
   });
 
   it("uses the Cognito Plus plan with MFA and token customisation", () => {

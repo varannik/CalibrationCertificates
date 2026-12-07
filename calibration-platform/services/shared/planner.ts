@@ -30,8 +30,12 @@ export interface Facts {
 
 const pct = (n: number, d: number) => (d === 0 ? 0 : Math.round((100 * n) / d));
 
-/** Mondays between 4 and 26 weeks ahead: each with its workload, campaign and readiness. Pure, so it is unit-tested. */
-export function computeFacts(site: string, today: string, rows: InstrumentFact[], capacity: number): Facts {
+/**
+ * The plan toward an audit date: its workload, campaign and readiness. Pure, so it is unit-tested.
+ * With `auditOn` (the date a quality engineer entered) there is one candidate, that date; with `auditOn` null there is
+ * nothing to plan. Without the argument it offers Mondays between 4 and 26 weeks ahead, as before audit dates were entered.
+ */
+export function computeFacts(site: string, today: string, rows: InstrumentFact[], capacity: number, auditOn?: string | null): Facts {
   const total = rows.length;
   const dueWithin = (days: number) => rows.filter((r) => r.due_on !== null && r.due_on >= today && r.due_on <= addDays(today, days)).length;
   const overdue = rows.filter((r) => r.due_on === null || r.due_on < today).length;
@@ -47,8 +51,15 @@ export function computeFacts(site: string, today: string, rows: InstrumentFact[]
   let first = addDays(today, 28);
   while (new Date(`${first}T00:00:00Z`).getUTCDay() !== 1) first = addDays(first, 1);
 
-  const all: Candidate[] = [];
-  for (let d = first; daysBetween(today, d) <= 182; d = addDays(d, 7)) {
+  const totals = () => ({
+    instruments: total,
+    overdue,
+    due_30_days: dueWithin(30),
+    due_90_days: dueWithin(90),
+    without_certificate: rows.filter((r) => !r.has_certificate).length,
+  });
+
+  const candidateFor = (d: string): Candidate => {
     const buffer = addDays(d, 30); // nothing may expire within 30 days after the audit either
     const must = rows.filter((r) => r.due_on === null || r.due_on < buffer).length;
     const leadWeeks = Math.floor(daysBetween(today, d) / 7);
@@ -59,7 +70,7 @@ export function computeFacts(site: string, today: string, rows: InstrumentFact[]
     const start = feasible ? addDays(end, -(weeks * 7) + 1) : today;
     const done = feasible ? must : Math.min(must, capacity * available);
     const readyWithout = rows.filter((r) => r.due_on !== null && r.due_on >= buffer && r.has_certificate).length;
-    all.push({
+    return {
       audit_on: d,
       window: { start: addDays(d, -7), end: addDays(d, 4) },
       must_calibrate: must,
@@ -67,8 +78,16 @@ export function computeFacts(site: string, today: string, rows: InstrumentFact[]
       feasible,
       readiness_without_action_pct: pct(readyWithout, total),
       readiness_with_plan_pct: pct(total - must + done, total),
-    });
+    };
+  };
+
+  if (auditOn !== undefined) {
+    const entered = auditOn && auditOn > today ? [candidateFor(auditOn)] : [];
+    return { site, today, crew_capacity_per_week: capacity, totals: totals(), by_class, candidates: entered, computed_choice: entered[0]?.audit_on ?? null };
   }
+
+  const all: Candidate[] = [];
+  for (let d = first; daysBetween(today, d) <= 182; d = addDays(d, 7)) all.push(candidateFor(d));
 
   const feasible = all.filter((c) => c.feasible);
   const candidates = (feasible.length ? feasible : [...all].sort((a, b) => b.readiness_with_plan_pct - a.readiness_with_plan_pct)).slice(0, 8);
@@ -79,17 +98,17 @@ export function computeFacts(site: string, today: string, rows: InstrumentFact[]
     site,
     today,
     crew_capacity_per_week: capacity,
-    totals: {
-      instruments: total,
-      overdue,
-      due_30_days: dueWithin(30),
-      due_90_days: dueWithin(90),
-      without_certificate: rows.filter((r) => !r.has_certificate).length,
-    },
+    totals: totals(),
     by_class,
     candidates,
     computed_choice: best?.audit_on ?? null,
   };
+}
+
+/** The audit date a quality engineer entered for the site, or null. */
+export async function loadAuditDate(db: Db, site: string): Promise<string | null> {
+  const row = await db.one<{ audit_on: string | null }>("select to_char(audit_on, 'YYYY-MM-DD') as audit_on from site where id = :site", { site });
+  return row?.audit_on ?? null;
 }
 
 export async function loadInstrumentFacts(db: Db, site: string): Promise<InstrumentFact[]> {

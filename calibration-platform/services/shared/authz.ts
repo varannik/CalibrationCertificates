@@ -4,8 +4,8 @@ import type { Principal } from "./principal";
 /** Actions and resource types from authz/schema.json. */
 export type Action =
   | "Read" | "Export" | "RecordCalibration" | "UploadCertificate" | "EditDetails" | "RequestReplacement"
-  | "ApproveReplacement" | "ChangeInterval" | "DecideRecommendation";
-export type ResourceType = "Site" | "Instrument" | "CertificateVersion" | "Recommendation";
+  | "ApproveReplacement" | "ChangeInterval" | "DecideRecommendation" | "SetAuditDate" | "RejectReplacement" | "ReviewCalibration";
+export type ResourceType = "Site" | "Instrument" | "CertificateVersion" | "Recommendation" | "CalibrationReview";
 
 export interface Resource {
   type: ResourceType;
@@ -13,6 +13,8 @@ export interface Resource {
   site: string;
   /** CertificateVersion only: the Cognito subject who uploaded the file. */
   uploadedBy?: string;
+  /** CalibrationReview only: the Cognito subject who recorded the adjusted or failed calibration. */
+  recordedBy?: string;
 }
 
 const NS = "Calibration";
@@ -36,10 +38,11 @@ function entities(who: Principal, res: Resource): EntityItem[] {
     attributes: {
       site: { string: res.site },
       ...(res.type === "CertificateVersion" ? { uploadedBy: { entityIdentifier: { entityType: `${NS}::User`, entityId: res.uploadedBy ?? "unknown" } } } : {}),
+      ...(res.type === "CalibrationReview" ? { recordedBy: { entityIdentifier: { entityType: `${NS}::User`, entityId: res.recordedBy ?? "unknown" } } } : {}),
     },
   };
   const list = [user(who.sub), resource];
-  if (res.uploadedBy && res.uploadedBy !== who.sub) list.push(user(res.uploadedBy));
+  for (const other of new Set([res.uploadedBy, res.recordedBy])) if (other && other !== who.sub) list.push(user(other));
   return list;
 }
 

@@ -59,10 +59,12 @@ export class ApiStack extends Stack {
       shortName: "api",
       entry: "services/api/router.ts",
       memorySize: 1024,
-      timeout: Duration.seconds(15),
+      timeout: Duration.seconds(29), // the HTTP API waits 30 s; Ask may make a few model and register calls
       environment: {
         ...data.appEnv(),
         POLICY_STORE_ID: store.attrPolicyStoreId,
+        BEDROCK_REGION: this.region,
+        BEDROCK_MODEL_ID: cfg.bedrock.modelId,
         VAULT_BUCKET: data.vault.bucketName,
         OPS_BUCKET: data.ops.bucketName,
         CERT_PREFIX,
@@ -78,6 +80,11 @@ export class ApiStack extends Stack {
     data.vault.grantPut(this.router, `${CERT_PREFIX}*`);
     data.vault.grantRead(this.router, `${CERT_PREFIX}*`);
     data.ops.grantRead(this.router, "briefings/*");
+    // Ask: the in-region model by its bare ID only (ADR 0001); the tools read the register through the router's own grants
+    this.router.addToRolePolicy(new iam.PolicyStatement({
+      actions: ["bedrock:InvokeModel"],
+      resources: [`arn:${this.partition}:bedrock:${this.region}::foundation-model/${cfg.bedrock.modelId}`],
+    }));
     nag.lambdaBasicRole(this.router);
     nag.grantWildcards(this.router, "Object-key wildcards are limited to the certificate and briefing prefixes; KMS data-key actions and X-Ray come from CDK grants");
 

@@ -25,4 +25,10 @@ describe("role and site mapping", () => {
     });
     assert.throws(() => principalFromClaims({}));
   });
+
+  it("carries the display name and email when the token has them", () => {
+    const who = principalFromClaims({ sub: "abc", app_roles: "quality", app_sites: "holcim", app_name: " Aisha K. ", app_email: "aisha@example.com" });
+    assert.equal(who.name, "Aisha K.");
+    assert.equal(who.email, "aisha@example.com");
+  });
 });

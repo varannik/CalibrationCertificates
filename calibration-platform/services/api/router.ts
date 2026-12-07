@@ -3,12 +3,14 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import type { APIGatewayProxyEventV2WithJWTAuthorizer, APIGatewayProxyStructuredResultV2 } from "aws-lambda";
 import { randomUUID } from "node:crypto";
 import { authorize, Forbidden } from "../shared/authz";
+import { ask, readTurns } from "../shared/ask";
 import { approveReplacement, getCertificate, logEvent, promoteAfterScan } from "../shared/certificates";
 import { toCsv } from "../shared/csv";
 import { transaction, type Db } from "../shared/db";
 import { HttpError, badRequest, conflict, isoDate, json, notFound, optionalString, parseBody, requiredString, text } from "../shared/http";
 import { logger } from "../shared/logger";
 import { principalFromClaims, type Principal } from "../shared/principal";
+import { todayInDubai } from "../shared/sites";
 
 // Presigned URLs carry only the checksum we ask for; the SDK's automatic CRC32 would break browser uploads
 const s3 = new S3Client({ requestChecksumCalculation: "WHEN_REQUIRED" });
@@ -57,10 +59,80 @@ const INSTRUMENT_COLUMNS = `i.id, i.site_id, i.unit, i.area, i.tag, i.type, i.de
   i.class, i.interval_months, to_char(i.last_calibrated, 'YYYY-MM-DD') as last_calibrated, to_char(i.due_on, 'YYYY-MM-DD') as due_on,
   i.row_version, i.updated_at`;
 
+/** A display name for a Cognito subject, from the person table the /v1/me call keeps up to date. */
+const nameOf = (col: string) => `(select coalesce(p.name, p.email) from person p where p.sub = ${col})`;
+
+/** The open out-of-tolerance review, if any: the adjusted or failed calibration that opened it. */
+const REVIEW = `case when i.review_event_id is null then null else (
+    select json_build_object('eventId', e.id, 'result', e.result, 'recordedBy', e.actor, 'recordedByName', ${nameOf("e.actor")},
+                             'recordedAt', e.occurred_at, 'changes', e.changes)
+      from calibration_event e where e.id = i.review_event_id) end as review`;
+
+/** A replacement that has arrived and waits for a quality engineer's decision. */
+const PENDING = `(select json_build_object('id', cv.id, 'version', cv.version, 'uploadedBy', cv.uploaded_by,
+                          'uploadedByName', ${nameOf("cv.uploaded_by")}, 'uploadedAt', cv.uploaded_at,
+                          'reason', cv.replace_reason, 'scanStatus', cv.scan_status)
+     from certificate_version cv
+    where cv.instrument_id = i.id and cv.status = 'pending' and cv.s3_version_id is not null
+    order by cv.version desc limit 1) as pending`;
+
+/** The Data API returns json columns as text. */
+const parsed = (v: unknown) => (typeof v === "string" ? JSON.parse(v) : (v ?? null));
+const withJson = <T extends Record<string, unknown>>(row: T, cols: string[]) => {
+  const out: Record<string, unknown> = { ...row };
+  for (const c of cols) if (c in out) out[c] = parsed(out[c]);
+  return out as T;
+};
+
+export const AUDIT_KINDS = ["ISO 9001 surveillance", "ISO 9001 recertification", "CO₂ verification", "HSE inspection", "Customer audit", "Other"];
+const REVIEW_EFFECTS: Record<string, string> = {
+  none: "No effect on earlier readings",
+  corrected: "Readings corrected for the period",
+  reassessed: "Product or CO₂ quantities reassessed",
+};
+
+/** The site with the audit date a quality engineer entered, and the date it replaced. */
+async function siteRecord(d: Db, site: string) {
+  const row = await d.one<Record<string, unknown> & { audit_on: string | null; last_change: unknown }>(
+    `select s.id, s.name, to_char(s.audit_on, 'YYYY-MM-DD') as audit_on, s.audit_kind, s.audit_set_by,
+            ${nameOf("s.audit_set_by")} as audit_set_by_name, s.audit_set_at,
+            (select e.changes from site_event e where e.site_id = s.id order by e.occurred_at desc, e.id desc limit 1) as last_change
+       from site s where s.id = :site and s.id = any (app_sites())`,
+    { site },
+  );
+  if (!row) return undefined;
+  const change = (parsed(row.last_change) ?? []) as { field: string; from: string | null }[];
+  return {
+    id: row.id,
+    name: row.name,
+    audit: row.audit_on
+      ? {
+          on: row.audit_on,
+          kind: row.audit_kind,
+          setBy: row.audit_set_by,
+          setByName: row.audit_set_by_name,
+          setAt: row.audit_set_at,
+          previousOn: change.find((c) => c.field === "audit_on")?.from ?? null,
+        }
+      : null,
+  };
+}
+
 // ---------------------------------------------------------------- routes
 
 const routes: [string, RegExp, Handler][] = [
-  ["GET", /^\/v1\/me$/, async ({ who }) => json(200, who)],
+  ["GET", /^\/v1\/me$/, async ({ who }) => {
+    if (who.name || who.email) {
+      await db(who, (d) =>
+        d.exec(
+          `insert into person (sub, name, email, seen_at) values (:sub, :name, :email, now())
+           on conflict (sub) do update set name = coalesce(excluded.name, person.name), email = coalesce(excluded.email, person.email), seen_at = now()`,
+          { sub: who.sub, name: who.name ?? null, email: who.email ?? null },
+        ),
+      );
+    }
+    return json(200, who);
+  }],
 
   // The register for one site
   ["GET", /^\/v1\/instruments$/, async ({ who, query }) => {
@@ -69,32 +141,37 @@ const routes: [string, RegExp, Handler][] = [
     const rows = await db(who, (d) =>
       d.query(
         `select ${INSTRUMENT_COLUMNS},
-                (select cv.id from certificate_version cv where cv.instrument_id = i.id and cv.status = 'current') as current_certificate_id
+                (select cv.id from certificate_version cv where cv.instrument_id = i.id and cv.status = 'current') as current_certificate_id,
+                (select cv.version from certificate_version cv where cv.instrument_id = i.id and cv.status = 'current') as current_certificate_version,
+                ${PENDING}, ${REVIEW}
            from instrument i where i.site_id = :site order by i.unit, i.area, i.tag`,
         { site },
       ),
     );
-    return json(200, { site, instruments: rows });
+    return json(200, { site, instruments: rows.map((r) => withJson(r, ["pending", "review"])) });
   }],
 
   // One instrument with its certificate versions and history
   ["GET", /^\/v1\/instruments\/(?<id>[^/]+)$/, async ({ who, params }) => {
     const instrumentId = id(params.id);
     const result = await db(who, async (d) => {
-      const instrument = await d.one<InstrumentRow>(`select ${INSTRUMENT_COLUMNS} from instrument i where i.id = cast(:id as uuid)`, { id: instrumentId });
+      const instrument = await d.one<InstrumentRow>(`select ${INSTRUMENT_COLUMNS}, ${REVIEW} from instrument i where i.id = cast(:id as uuid)`, { id: instrumentId });
       if (!instrument) throw notFound("Instrument not found");
       await authorize(who, "Read", { type: "Instrument", id: instrumentId, site: instrument.site_id });
       const certificates = await d.query(
-        `select id, version, status, scan_status, certificate_no, laboratory, calibrated_on, size_bytes, uploaded_by, uploaded_at, approved_by, approved_at, replace_reason
+        `select id, version, status, scan_status, certificate_no, laboratory, to_char(calibrated_on, 'YYYY-MM-DD') as calibrated_on, size_bytes, sha256,
+                uploaded_by, ${nameOf("uploaded_by")} as uploaded_by_name, uploaded_at, approved_by, ${nameOf("approved_by")} as approved_by_name, approved_at,
+                rejected_by, ${nameOf("rejected_by")} as rejected_by_name, rejected_at, reject_reason, replace_reason, s3_version_id is not null as arrived
            from certificate_version where instrument_id = cast(:id as uuid) order by version desc`,
         { id: instrumentId },
       );
       const history = await d.query(
-        `select id, kind, occurred_at, actor, result, changes, certificate_id, note
-           from calibration_event where instrument_id = cast(:id as uuid) order by occurred_at desc, id desc limit 200`,
+        `select e.id, e.kind, e.occurred_at, e.actor, ${nameOf("e.actor")} as actor_name, e.result, e.changes, e.certificate_id,
+                (select cv.version from certificate_version cv where cv.id = e.certificate_id) as certificate_version, e.note
+           from calibration_event e where e.instrument_id = cast(:id as uuid) order by e.occurred_at desc, e.id desc limit 200`,
         { id: instrumentId },
       );
-      return { instrument, certificates, history };
+      return { instrument: withJson(instrument, ["review"]), certificates, history: history.map((h) => withJson(h, ["changes"])) };
     });
     return json(200, result);
   }],
@@ -147,9 +224,14 @@ const routes: [string, RegExp, Handler][] = [
     const result = String(b.result ?? "");
     if (!["pass", "adjusted", "fail"].includes(result)) throw badRequest("result must be pass, adjusted or fail");
     const note = optionalString(b.note, "note", 2000);
+    if (calibratedOn > todayInDubai()) throw badRequest("calibratedOn cannot be in the future");
     const out = await db(who, async (d) => {
       const inst = await instrumentOr404(d, instrumentId);
       await authorize(who, "RecordCalibration", { type: "Instrument", id: instrumentId, site: inst.site_id });
+      const before = await d.one<{ due_on: string | null; last_calibrated: string | null }>(
+        "select to_char(last_calibrated, 'YYYY-MM-DD') as last_calibrated, to_char(due_on, 'YYYY-MM-DD') as due_on from instrument where id = cast(:id as uuid)",
+        { id: instrumentId },
+      );
       const row = await d.one<{ due_on: string; last_calibrated: string }>(
         `update instrument
             set last_calibrated = cast(:on as date),
@@ -160,8 +242,15 @@ const routes: [string, RegExp, Handler][] = [
           returning to_char(last_calibrated, 'YYYY-MM-DD') as last_calibrated, to_char(due_on, 'YYYY-MM-DD') as due_on`,
         { id: instrumentId, on: calibratedOn, result },
       );
-      await logEvent(d, { instrumentId, kind: "calibration", actor: who.sub, result, note, changes: [{ field: "due_on", to: row!.due_on }] });
-      return row;
+      const eventId = await logEvent(d, {
+        instrumentId, kind: "calibration", actor: who.sub, result, note,
+        changes: [
+          { field: "last_calibrated", from: before?.last_calibrated ?? null, to: row!.last_calibrated },
+          { field: "due_on", from: before?.due_on ?? null, to: row!.due_on },
+        ],
+      });
+      if (result !== "pass") await d.exec("update instrument set review_event_id = :e where id = cast(:id as uuid)", { e: eventId, id: instrumentId });
+      return { ...row, reviewOpen: result !== "pass" };
     });
     return json(201, out);
   }],
@@ -241,8 +330,52 @@ const routes: [string, RegExp, Handler][] = [
     return json(200, { status: "current" });
   }],
 
+  // The same four-eyes rule rejects a replacement; the version stays in the history as rejected
+  ["POST", /^\/v1\/certificates\/(?<id>[^/]+)\/reject$/, async ({ who, params, body }) => {
+    const certId = id(params.id);
+    const reason = requiredString(body().reason, "reason", 1000);
+    await db(who, async (d) => {
+      const cert = await getCertificate(d, certId);
+      if (!cert) throw notFound("Certificate not found");
+      await authorize(who, "RejectReplacement", { type: "CertificateVersion", id: certId, site: cert.site_id, uploadedBy: cert.uploaded_by });
+      if (cert.status !== "pending") throw conflict(`Version ${cert.version} is ${cert.status}`);
+      await d.exec(
+        "update certificate_version set status = 'rejected', rejected_by = :by, rejected_at = now(), reject_reason = :reason where id = cast(:id as uuid)",
+        { id: certId, by: who.sub, reason },
+      );
+      await logEvent(d, { instrumentId: cert.instrument_id, kind: "rejection", actor: who.sub, certificateId: certId, note: reason, changes: [{ field: "certificate", to: `v${cert.version} rejected` }] });
+    });
+    return json(200, { status: "rejected" });
+  }],
+
+  // A quality engineer who did not record the adjusted or failed calibration closes its out-of-tolerance review
+  ["POST", /^\/v1\/instruments\/(?<id>[^/]+)\/review$/, async ({ who, params, body }) => {
+    const instrumentId = id(params.id);
+    const b = body();
+    const effect = String(b.effect ?? "");
+    if (!REVIEW_EFFECTS[effect]) throw badRequest("effect must be none, corrected or reassessed");
+    const note = requiredString(b.note, "note", 2000);
+    await db(who, async (d) => {
+      const row = await d.one<{ site_id: string; review_event_id: number | null; recorded_by: string | null }>(
+        `select i.site_id, i.review_event_id, e.actor as recorded_by
+           from instrument i left join calibration_event e on e.id = i.review_event_id where i.id = cast(:id as uuid)`,
+        { id: instrumentId },
+      );
+      if (!row) throw notFound("Instrument not found");
+      if (!row.review_event_id) throw conflict("No out-of-tolerance review is open for this instrument");
+      await authorize(who, "ReviewCalibration", { type: "CalibrationReview", id: String(row.review_event_id), site: row.site_id, recordedBy: row.recorded_by ?? "unknown" });
+      const count = await d.exec(
+        "update instrument set review_event_id = null, row_version = row_version + 1, updated_at = now() where id = cast(:id as uuid) and review_event_id = :e",
+        { id: instrumentId, e: row.review_event_id },
+      );
+      if (count !== 1) throw conflict("Someone else closed this review; reload to see it");
+      await logEvent(d, { instrumentId, kind: "review", actor: who.sub, note: `${REVIEW_EFFECTS[effect]}. ${note}`, changes: [{ field: "out_of_tolerance_review", from: "open", to: "closed" }] });
+    });
+    return json(200, { status: "closed" });
+  }],
+
   // Download any version that passed the scan, by its exact S3 version
-  ["GET", /^\/v1\/certificates\/(?<id>[^/]+)\/download$/, async ({ who, params }) => {
+  ["GET", /^\/v1\/certificates\/(?<id>[^/]+)\/download$/, async ({ who, params, query }) => {
     const certId = id(params.id);
     const cert = await db(who, async (d) => {
       const c = await getCertificate(d, certId);
@@ -257,11 +390,89 @@ const routes: [string, RegExp, Handler][] = [
         Bucket: VAULT,
         Key: cert.s3_key,
         VersionId: cert.s3_version_id,
-        ResponseContentDisposition: `attachment; filename="${cert.tag.replace(/[^A-Za-z0-9._-]/g, "_")}-v${cert.version}.pdf"`,
+        ResponseContentDisposition: `${query.inline === "1" ? "inline" : "attachment"}; filename="${cert.tag.replace(/[^A-Za-z0-9._-]/g, "_")}-v${cert.version}.pdf"`,
+        ResponseContentType: "application/pdf",
       }),
       { expiresIn: LINK_SECONDS },
     );
     return json(200, { url, expiresIn: LINK_SECONDS });
+  }],
+
+  // The site and the audit date a quality engineer entered
+  ["GET", /^\/v1\/sites\/(?<site>[a-z0-9-]+)$/, async ({ who, params }) => {
+    const site = params.site;
+    await authorize(who, "Read", { type: "Site", id: site, site });
+    const out = await db(who, (d) => siteRecord(d, site));
+    if (!out) throw notFound("Site not found");
+    return json(200, out);
+  }],
+
+  // Enter or change the audit date; each change is kept in site_event
+  ["PUT", /^\/v1\/sites\/(?<site>[a-z0-9-]+)\/audit$/, async ({ who, params, body }) => {
+    const site = params.site;
+    const b = body();
+    const auditOn = isoDate(b.auditOn, "auditOn");
+    if (auditOn <= todayInDubai()) throw badRequest("The audit date must be after today");
+    const kind = requiredString(b.kind, "kind", 60);
+    if (!AUDIT_KINDS.includes(kind)) throw badRequest(`kind must be one of: ${AUDIT_KINDS.join(", ")}`);
+    await authorize(who, "SetAuditDate", { type: "Site", id: site, site });
+    const out = await db(who, async (d) => {
+      const cur = await d.one<{ audit_on: string | null; audit_kind: string | null }>(
+        "select to_char(audit_on, 'YYYY-MM-DD') as audit_on, audit_kind from site where id = :site and id = any (app_sites())",
+        { site },
+      );
+      if (!cur) throw notFound("Site not found");
+      if (cur.audit_on !== auditOn || cur.audit_kind !== kind) {
+        await d.exec(
+          `update site set audit_on = cast(:on as date), audit_kind = :kind, audit_set_by = :by, audit_set_at = now()
+            where id = :site and id = any (app_sites())`,
+          { site, on: auditOn, kind, by: who.sub },
+        );
+        await d.exec(
+          "insert into site_event (site_id, kind, actor, changes) values (:site, 'audit_date', :by, cast(:changes as jsonb))",
+          { site, by: who.sub, changes: [{ field: "audit_on", from: cur.audit_on, to: auditOn }, { field: "audit_kind", from: cur.audit_kind, to: kind }] },
+        );
+      }
+      return siteRecord(d, site);
+    });
+    return json(200, out);
+  }],
+
+  // Recent changes across the site, newest first; the one-off register import is summarised, not listed
+  ["GET", /^\/v1\/sites\/(?<site>[a-z0-9-]+)\/activity$/, async ({ who, params, query }) => {
+    const site = params.site;
+    await authorize(who, "Read", { type: "Site", id: site, site });
+    const limit = Math.min(50, Math.max(1, Number(query.limit) || 12));
+    const out = await db(who, async (d) => {
+      const events = await d.query(
+        `select * from (
+           select 'instrument' as scope, e.kind, e.occurred_at, e.actor, ${nameOf("e.actor")} as actor_name, e.result, e.note, e.changes,
+                  i.id as instrument_id, i.tag, (select cv.version from certificate_version cv where cv.id = e.certificate_id) as certificate_version
+             from calibration_event e join instrument i on i.id = e.instrument_id
+            where i.site_id = :site and e.kind <> 'import'
+           union all
+           select 'site', s.kind, s.occurred_at, s.actor, ${nameOf("s.actor")}, null::text, null::text, s.changes, null::uuid, null::text, null::int
+             from site_event s where s.site_id = :site
+         ) a order by a.occurred_at desc limit :limit`,
+        { site, limit },
+      );
+      const imported = await d.one(
+        `select count(*)::int as instruments, min(e.occurred_at) as at
+           from calibration_event e join instrument i on i.id = e.instrument_id where i.site_id = :site and e.kind = 'import'`,
+        { site },
+      );
+      return { events: events.map((e) => withJson(e, ["changes"])), imported: imported?.instruments ? imported : null };
+    });
+    return json(200, out);
+  }],
+
+  // Ask the advisor: Claude Opus 5.5 in London with three read-only tools over this site's register
+  ["POST", /^\/v1\/sites\/(?<site>[a-z0-9-]+)\/ask$/, async ({ who, params, body }) => {
+    const site = params.site;
+    const turns = readTurns(body().messages);
+    await authorize(who, "Read", { type: "Site", id: site, site });
+    const out = await ask((fn) => db(who, fn), site, todayInDubai(), turns);
+    return json(200, out);
   }],
 
   // Latest audit recommendation and spoken briefing for a site

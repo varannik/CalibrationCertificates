@@ -14,10 +14,16 @@
           "attributes": { "site": { "type": "String" }, "uploadedBy": { "type": "Entity", "name": "User" } }
         }
       },
-      "Recommendation": { "shape": { "type": "Record", "attributes": { "site": { "type": "String" } } } }
+      "Recommendation": { "shape": { "type": "Record", "attributes": { "site": { "type": "String" } } } },
+      "CalibrationReview": {
+        "shape": {
+          "type": "Record",
+          "attributes": { "site": { "type": "String" }, "recordedBy": { "type": "Entity", "name": "User" } }
+        }
+      }
     },
     "actions": {
-      "Read": { "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Site", "Instrument", "CertificateVersion", "Recommendation"] } },
+      "Read": { "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Site", "Instrument", "CertificateVersion", "Recommendation", "CalibrationReview"] } },
       "Export": { "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Site"] } },
       "RecordCalibration": { "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Instrument"] } },
       "UploadCertificate": { "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Instrument"] } },
@@ -26,6 +32,9 @@
       "ChangeInterval": { "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Instrument"] } },
       "ApproveReplacement": { "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["CertificateVersion"] } },
       "DecideRecommendation": { "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Recommendation"] } },
+      "SetAuditDate": { "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Site"] } },
+      "RejectReplacement": { "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["CertificateVersion"] } },
+      "ReviewCalibration": { "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["CalibrationReview"] } },
       "DeleteEvent": { "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Instrument"] } },
       "DeleteCertificateVersion": { "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["CertificateVersion"] } }
     }
