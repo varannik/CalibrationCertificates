@@ -1,7 +1,7 @@
 import { AnthropicBedrock } from "@anthropic-ai/bedrock-sdk";
 import { ASK_SYSTEM_PROMPT, ASK_TOOLS } from "../../ai/prompts/ask";
 import type { Db } from "./db";
-import { badRequest } from "./http";
+import { badRequest, HttpError } from "./http";
 import { logger } from "./logger";
 
 // Bedrock runtime in London: Claude Opus 5.5 called by its bare ID is processed in-region (ADR 0001)
@@ -80,6 +80,22 @@ async function runTool(d: Db, site: string, name: string, input: Record<string, 
   return { error: `Unknown tool ${name}` };
 }
 
+/**
+ * Turns a Bedrock failure into a message the person can act on. A refusal of the model itself (the account is
+ * not entitled to it, or IAM does not allow it) is an outage of Ask, not a bug; throttling and Bedrock's own
+ * errors are worth retrying. Anything else stays an unhandled 500.
+ */
+export function modelFailure(err: unknown): HttpError | null {
+  const B = AnthropicBedrock;
+  if (err instanceof B.PermissionDeniedError || err instanceof B.AuthenticationError || err instanceof B.NotFoundError) {
+    return new HttpError(503, "Ask is not switched on yet: the AI model has not been enabled for this platform's AWS account. Tell your administrator.");
+  }
+  if (err instanceof B.RateLimitError || err instanceof B.APIConnectionError || (err instanceof B.APIError && (err.status ?? 0) >= 500)) {
+    return new HttpError(503, "The advisor is busy just now. Try again in a minute.");
+  }
+  return null;
+}
+
 /** Runs a read in its own short transaction, so no transaction stays open while the model thinks. */
 export type Read = <T>(fn: (d: Db) => Promise<T>) => Promise<T>;
 
@@ -88,14 +104,22 @@ export async function ask(read: Read, site: string, today: string, turns: Turn[]
   const messages: Messages = turns.map((t) => ({ role: t.role, content: t.content }));
   const system = `${ASK_SYSTEM_PROMPT}\n\nToday is ${today}. The site is ${site}.`;
   for (let round = 0; ; round++) {
-    const res = await client.messages.create({
-      model: MODEL,
-      max_tokens: 4000,
-      system,
-      tools: ASK_TOOLS,
-      tool_choice: round >= MAX_ROUNDS ? { type: "none" } : { type: "auto" },
-      messages,
-    });
+    let res;
+    try {
+      res = await client.messages.create({
+        model: MODEL,
+        max_tokens: 4000,
+        system,
+        tools: ASK_TOOLS,
+        tool_choice: round >= MAX_ROUNDS ? { type: "none" } : { type: "auto" },
+        messages,
+      });
+    } catch (err) {
+      const failure = modelFailure(err);
+      if (!failure) throw err;
+      logger.error("Bedrock did not answer Ask", { model: MODEL, error: err as Error });
+      throw failure;
+    }
     if (res.stop_reason !== "tool_use") {
       const answer = res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n").trim();
       if (res.stop_reason === "refusal" || !answer) {

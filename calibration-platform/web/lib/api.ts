@@ -55,7 +55,9 @@ async function fail(res: Response, path: string): Promise<never> {
     if (body?.message) message = body.message;
   } catch { /* not JSON */ }
   if (res.status === 403 && message.startsWith("Not allowed")) message = "Your role does not allow this.";
-  throw new ApiError(res.status, res.status >= 500 ? `${message} (${path})` : message);
+  // the route belongs in the server log, not in what the person reads
+  if (res.status >= 500) console.error("API call failed", { status: res.status, path, message });
+  throw new ApiError(res.status, message);
 }
 
 /** Calls the calibration API from the server with the person's token (the Next.js app is the backend for the browser). */
