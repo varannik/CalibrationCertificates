@@ -1,9 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import QRCode from "qrcode";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import Rings from "@/components/rings";
+import { useScene } from "../scene";
 
 /**
  * Log in with email and password, then a code from an authenticator app (MFA is required on the pool). The first
@@ -35,6 +34,7 @@ function nextPath() {
 }
 
 export default function SignIn() {
+  const { setLaunch } = useScene();
   const [step, setStep] = useState<Step>("password");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -67,7 +67,13 @@ export default function SignIn() {
     setError("");
     setInfo(r.info ?? "");
     if (r.email) setEmail(r.email);
-    if (r.step === "done") { setDone(true); window.location.assign(nextPath()); return; }
+    if (r.step === "done") {
+      // signed in: the same rings fly towards the viewer while the register loads
+      setDone(true);
+      setLaunch(true);
+      window.location.assign(nextPath());
+      return;
+    }
     if (r.step === "totp-setup" && r.secret && r.uri) setSetup({ secret: r.secret, uri: r.uri });
     if (r.step) { setStep(r.step); setCode(""); setPassword(""); setConfirm(""); setShow(false); }
   }
@@ -211,13 +217,8 @@ export default function SignIn() {
   }
 
   return (
-    <main className="scene auth">
-      <Rings mode="calm" align={busy || done} launch={done} />
-      <header className="topbar">
-        <Link href="/" className="mark" aria-label="44.01 Calibration, home">44.01<span>Calibration</span></Link>
-      </header>
-      <div className="auth-wrap">
-        <section className="card-dark" aria-labelledby="authTitle">
+    <div className="auth-wrap">
+        <section className="card-dark enter" aria-labelledby="authTitle">
           {stage > 0 && (
             <ol className="stages" aria-label="Sign-in steps">
               <li className={stage === 1 ? "on" : "past"}>Password</li>
@@ -232,7 +233,6 @@ export default function SignIn() {
           </div>
           {!done && body}
         </section>
-      </div>
-    </main>
+    </div>
   );
 }

@@ -9,7 +9,8 @@ import * as THREE from "three";
  * camera into them before the page changes.
  */
 interface Props {
-  mode?: "hero" | "calm";
+  /** where the rings sit: beside the front-page headline, or beside the sign-in card (slower, a little dimmer) */
+  place?: "hero" | "side";
   align?: boolean;
   launch?: boolean;
 }
@@ -84,12 +85,14 @@ function ringGeometry(r: number, w: number, d: number) {
   return g;
 }
 
-export default function Rings({ mode = "hero", align = false, launch = false }: Props) {
+// Built once and kept: the public layout holds this canvas, so moving between the front page and sign-in only changes
+// these props, and the same rings glide to their new place instead of being replaced.
+export default function Rings({ place = "hero", align = false, launch = false }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const live = useRef({ align, launch });
+  const live = useRef({ place, align, launch });
   const [failed, setFailed] = useState(false);
 
-  useEffect(() => { live.current = { align, launch }; }, [align, launch]);
+  useEffect(() => { live.current = { place, align, launch }; }, [place, align, launch]);
 
   useEffect(() => {
     const el = canvas.current;
@@ -111,11 +114,10 @@ export default function Rings({ mode = "hero", align = false, launch = false }: 
     const group = new THREE.Group();
     scene.add(group);
 
-    const glow = mode === "hero" ? 1.15 : 0.8;
     const geos = RINGS.map((c) => ringGeometry(c.r, c.w, c.d));
     const mats = RINGS.map((c) => new THREE.ShaderMaterial({
       vertexShader: VERTEX, fragmentShader: FRAGMENT,
-      uniforms: { uTime: { value: 0 }, uHue: { value: c.hue }, uGlow: { value: glow }, uA: { value: srgb(OLIVINE) }, uB: { value: srgb(CALCITE) } },
+      uniforms: { uTime: { value: 0 }, uHue: { value: c.hue }, uGlow: { value: 1 }, uA: { value: srgb(OLIVINE) }, uB: { value: srgb(CALCITE) } },
     }));
     const meshes = geos.map((g, i) => { const m = new THREE.Mesh(g, mats[i]); group.add(m); return m; });
 
@@ -125,13 +127,13 @@ export default function Rings({ mode = "hero", align = false, launch = false }: 
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      if (w / h >= 1.1) { group.position.set(mode === "hero" ? 1.7 : 2.3, 0, 0); group.scale.setScalar(1); }
-      else {
-        // portrait: fit the outer ring to the visible width, a little cropped for depth
-        const halfW = Math.tan((camera.fov * Math.PI) / 360) * baseZ * camera.aspect;
-        group.position.set(0, mode === "hero" ? 1.25 : 0.4, 0);
-        group.scale.setScalar(Math.min(mode === "hero" ? 0.78 : 0.95, (1.15 * halfW) / RINGS[0].r));
-      }
+    };
+    // where the group should be for the current place and screen shape; portrait fits the outer ring to the width
+    const goal = () => {
+      const side = live.current.place === "side";
+      if (camera.aspect >= 1.1) return { x: side ? 2.0 : 1.7, y: 0, s: side ? 0.9 : 1 };
+      const halfW = Math.tan((camera.fov * Math.PI) / 360) * baseZ * camera.aspect;
+      return { x: 0, y: side ? 0.4 : 1.25, s: Math.min(side ? 0.95 : 0.78, (1.15 * halfW) / RINGS[0].r) };
     };
     const ro = new ResizeObserver(resize);
     ro.observe(el);
@@ -146,15 +148,24 @@ export default function Rings({ mode = "hero", align = false, launch = false }: 
     window.addEventListener("pointermove", onMove);
 
     const qFree = new THREE.Quaternion();
-    const qAlign = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.42, -0.5, 0));
+    // the lined-up pose: tilted enough that the rims catch the light, concentric like a gauge face
+    const qAlign = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.68, -0.62, 0.12));
     const euler = new THREE.Euler();
-    let t = 0, a = 0, l = 0, px = 0, py = 0, raf = 0, last = performance.now();
+    // a page that opens aligned (sign-in loaded directly) starts aligned; after that, changes ease in
+    let t = 0, a = live.current.align ? 1 : 0, l = 0, px = 0, py = 0, raf = 0, last = performance.now(), speed = 1, glow = 1.15, settled = false;
     const frame = () => {
       raf = requestAnimationFrame(frame);
       const now = performance.now(), dt = Math.min((now - last) / 1000, 0.05);
       last = now;
       if (document.hidden) return;
-      t += dt * (reduce ? 0.2 : mode === "calm" ? 0.6 : 1);
+      const side = live.current.place === "side", g = goal(), k = settled ? 1 - Math.exp(-dt * 2.4) : 1;
+      settled = true;
+      group.position.x += (g.x - group.position.x) * k;
+      group.position.y += (g.y - group.position.y) * k;
+      group.scale.setScalar(group.scale.x + (g.s - group.scale.x) * k);
+      speed += ((side ? 0.6 : 1) - speed) * k;
+      glow += ((side ? 0.95 : 1.15) - glow) * k;
+      t += dt * (reduce ? 0.2 : speed);
       const want = live.current.align || live.current.launch ? 1 : 0;
       a += (want - a) * Math.min(1, dt * 2.2);
       l += ((live.current.launch ? 1 : 0) - l) * Math.min(1, dt * 2.6);
@@ -165,7 +176,7 @@ export default function Rings({ mode = "hero", align = false, launch = false }: 
         qFree.setFromEuler(euler);
         m.quaternion.slerpQuaternions(qFree, qAlign, s);
         mats[i].uniforms.uTime.value = t;
-        mats[i].uniforms.uGlow.value = glow * (1 + 0.25 * s + 0.8 * l);
+        mats[i].uniforms.uGlow.value = glow * (1 + 0.6 * s + 0.8 * l); // lined up, the rims brighten
       });
       px += (tx - px) * Math.min(1, dt * 3);
       py += (ty - py) * Math.min(1, dt * 3);
@@ -183,7 +194,7 @@ export default function Rings({ mode = "hero", align = false, launch = false }: 
       mats.forEach((m) => m.dispose());
       renderer.dispose();
     };
-  }, [mode]);
+  }, []);
 
   if (failed) {
     // no WebGL: three still ellipses in the same colours
