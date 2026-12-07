@@ -7,8 +7,12 @@ import { NextResponse, type NextRequest } from "next/server";
  */
 const PUBLIC = new Set(["/", "/sign-in", "/signed-out"]);
 
+// Local sample mode (make web-demo): no AWS sign-in. Never true in a production build.
+const FIXTURES = process.env.NODE_ENV === "development" && process.env.CALIB_FIXTURES === "1";
+
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
+  if (FIXTURES) return NextResponse.next();
   const signedIn = request.cookies.getAll().some((c) => c.name.startsWith("CognitoIdentityServiceProvider.") && c.name.endsWith(".accessToken"));
   if (pathname === "/sign-in" && signedIn) return NextResponse.redirect(new URL("/dashboard", request.url));
   if (signedIn || PUBLIC.has(pathname)) return NextResponse.next();

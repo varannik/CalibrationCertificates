@@ -2,8 +2,13 @@ import { fetchAuthSession } from "aws-amplify/auth/server";
 import { cookies } from "next/headers";
 import { amplify } from "./amplify";
 
+/** Local development with sample data and no AWS (make web-demo). The production build drops this branch. */
+export const FIXTURES = process.env.NODE_ENV === "development" && process.env.CALIB_FIXTURES === "1";
+
 /** The signed-in person's access token, or null when there is no valid session. */
 export async function accessToken(): Promise<string | null> {
+  if (FIXTURES) return "fixtures";
+  await cookies(); // request time only: the prerendered shell stops here, before Amplify needs its environment
   const { runWithAmplifyServerContext } = amplify();
   return runWithAmplifyServerContext({
     nextServerContext: { cookies },
@@ -18,16 +23,50 @@ export async function accessToken(): Promise<string | null> {
   });
 }
 
-/** Calls the calibration API from the server with the person's token (the Next.js app is the backend for the browser). */
-export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+/** An API refusal with the message the API gave, ready to show to the person. */
+export class ApiError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+async function send(path: string, init: RequestInit): Promise<Response> {
+  // written out in full so the production build sees a constant false and leaves the sample data out
+  if (process.env.NODE_ENV === "development" && process.env.CALIB_FIXTURES === "1") {
+    const { fixtureApi } = await import("./fixtures");
+    return fixtureApi(path, init);
+  }
   const token = await accessToken();
-  if (!token) throw new Error("Not signed in");
+  if (!token) throw new ApiError(401, "Your session has ended. Sign in again.");
   const base = process.env.API_URL!.replace(/\/$/, "");
-  const res = await fetch(`${base}${path}`, {
+  return fetch(`${base}${path}`, {
     ...init,
     headers: { ...init.headers, authorization: `Bearer ${token}`, "content-type": "application/json" },
     cache: "no-store",
   });
-  if (!res.ok) throw new Error(`API ${res.status} on ${path}`);
+}
+
+async function fail(res: Response, path: string): Promise<never> {
+  let message = `The request failed (${res.status}).`;
+  try {
+    const body = (await res.json()) as { message?: string };
+    if (body?.message) message = body.message;
+  } catch { /* not JSON */ }
+  if (res.status === 403 && message.startsWith("Not allowed")) message = "Your role does not allow this.";
+  throw new ApiError(res.status, res.status >= 500 ? `${message} (${path})` : message);
+}
+
+/** Calls the calibration API from the server with the person's token (the Next.js app is the backend for the browser). */
+export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const res = await send(path, init);
+  if (!res.ok) await fail(res, path);
   return (await res.json()) as T;
+}
+
+/** The same call for a text response such as the CSV export. */
+export async function apiText(path: string): Promise<{ body: string; type: string; disposition: string | null }> {
+  const res = await send(path, {});
+  if (!res.ok) await fail(res, path);
+  return { body: await res.text(), type: res.headers.get("content-type") ?? "text/plain", disposition: res.headers.get("content-disposition") };
 }

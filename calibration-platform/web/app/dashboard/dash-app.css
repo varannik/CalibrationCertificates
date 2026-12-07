@@ -1,0 +1,20 @@
+/* The app's adjustments to the shell styles: links in place of the prototype's buttons, the real site switch,
+   and the ported sections aligned with the page header */
+.dash a.kt,.dash a.rw,.dash a.ar,.dash a.bt{color:inherit;text-decoration:none}
+.dash a.kt:hover{background:var(--glass-strong)}
+.dash a.rw:hover,.dash a.ar:hover{background:#ffffff80}
+.dash .lnk{color:var(--ol800)}
+.side .prev{border:0;padding:0 2px}
+.side .me form{display:contents}
+.dash .ld{padding:40px 0;color:var(--shale)}
+.dash .main>.view{margin-top:4px}
+
+/* Calibration pulse and Calibration advisor, ported: no page bands inside the shell, glass cards */
+.dash .pulse-root .band,.dash .advisor-root .band{padding-left:0;padding-right:0;padding-block:0}
+.dash .pulse-root .wrap,.dash .advisor-root .wrap{max-width:none}
+.dash .pulse-root .hd .top{justify-content:flex-end}
+.dash .pulse-root .hd{margin:-8px 0 2px}
+.dash .advisor-root .hd{margin-bottom:18px}
+.dash .advisor-root .card{background:var(--glass);-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3);border:1px solid var(--glass-edge);box-shadow:0 0 0 1px var(--glass-rim),var(--glass-shadow)}
+.dash .advisor-root .opt:disabled{opacity:.55;cursor:not-allowed}
+.dash .pulse-root .ft p,.dash .advisor-root .ft p{margin:18px 0 0;font-size:13px;color:var(--shale);max-width:110ch}

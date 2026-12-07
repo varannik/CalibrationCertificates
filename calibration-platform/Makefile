@@ -18,7 +18,7 @@ SELECT  = $(if $(STACKS),$(foreach s,$(STACKS),'calib-pipeline/$(ENV)/$(s)'),'ca
 PARAM   := ENV=$(ENV) REGION=$(REGION) PROFILE=$(PROFILE) scripts/param.sh
 
 .PHONY: help guard-prod install lint test build synth ci synth-pipeline pipeline region-check bootstrap diff deploy \
-        db-test db-snapshot db-migrate db-status seed user users web ai-eval smoke release logs destroy
+        db-test db-snapshot db-migrate db-status seed user users web web-demo ai-eval smoke release logs destroy
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-15s %s\n", $$1, $$2}'
@@ -111,6 +111,9 @@ web: ## Run the web app on http://localhost:3000 with dev sign-in and the dev AP
 	domain=$$($(PARAM) auth/domain); api=$$($(PARAM) api/url); \
 	USER_POOL_ID=$$pool USER_POOL_CLIENT_ID=$$client AUTH_DOMAIN=$$domain API_URL=$$api \
 	AMPLIFY_APP_ORIGIN=http://localhost:3000 APP_ENV=$(ENV) npm run dev -w web -- --port 3000
+
+web-demo: ## Run the dashboard on http://localhost:3000 with sample data and no AWS; /api/dev/role?r=technician switches role
+	CALIB_FIXTURES=1 npm run dev -w web -- --port 3000
 
 # ---------- AI, checks and operations ----------
 ai-eval: ## Run the planner prompt against fixed cases (calls Bedrock in REGION)

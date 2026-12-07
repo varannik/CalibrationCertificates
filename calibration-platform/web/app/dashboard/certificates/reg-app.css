@@ -1,0 +1,23 @@
+/* The register in the app: links as rows, decision blocks, and the shell's page padding */
+.reg{display:block}
+.reg .top{margin-bottom:14px}
+.reg a.row{color:inherit;text-decoration:none}
+.reg a.row:hover{background:#ffffff80}
+.reg a.row.on{background:#ffffffc2;box-shadow:inset 3px 0 0 var(--ol800)}
+.reg .row .c .wt{margin-left:6px}
+.reg a.btn{text-decoration:none}
+.reg .appr{margin-top:12px;padding:12px 14px;border-radius:12px;background:#efddb54d;border:1px solid #a7761840}
+.reg .appr.oot{background:#eed3cd4d;border-color:#963e3240}
+.reg .appr .ah{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px}
+.reg .appr .ah b{color:var(--earth)}
+.reg .appr .meta{margin-top:4px;font-size:14px;color:var(--shale)}
+.reg .appr .hint{margin:8px 0 0}
+.reg .appr .btns{margin-top:10px}
+.reg .older{margin-top:12px;font-size:14px}
+.reg .older summary{cursor:pointer;color:var(--ol800);font-weight:500}
+.reg .done{margin:10px 0 0;padding:8px 10px;border-radius:8px;background:#dcdfce;color:#414f1b;font-size:14px;flex-basis:100%}
+.reg .err{color:#963e32;font-size:14px;margin-top:8px}
+.reg dialog .dlg{padding:20px 22px}
+.reg dialog h2{margin:0;font:600 22px/1.2 var(--font-geist),Geist,system-ui,sans-serif;letter-spacing:-.02em;color:var(--earth)}
+.reg dialog .sub{margin:4px 0 14px;font-size:14px;color:var(--shale)}
+.reg .tag,.reg .mono{font-family:var(--font-geist-mono),"Geist Mono",ui-monospace,monospace}
