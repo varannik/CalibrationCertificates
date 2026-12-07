@@ -110,6 +110,17 @@ export class NetworkStack extends Stack {
       readTimeout: Duration.seconds(60),
     });
 
+    // Next.js accepts a Server Action only from the host the browser used. The origin request carries the load
+    // balancer's host (Host is not forwarded), so the viewer's host goes along as x-forwarded-host; any value the
+    // viewer sent is overwritten.
+    const forwardHost = new cloudfront.Function(this, "ForwardHost", {
+      runtime: cloudfront.FunctionRuntime.JS_2_0,
+      comment: "Send the viewer's host to the web app as x-forwarded-host",
+      code: cloudfront.FunctionCode.fromInline(
+        "function handler(event) { var r = event.request; r.headers['x-forwarded-host'] = { value: r.headers.host.value }; return r; }",
+      ),
+    });
+
     const distribution = new cloudfront.Distribution(this, "Cdn", {
       comment: `${p} web`,
       webAclId: props.webAclArn,
@@ -128,6 +139,7 @@ export class NetworkStack extends Stack {
         cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
         originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
         responseHeadersPolicy: cloudfront.ResponseHeadersPolicy.SECURITY_HEADERS,
+        functionAssociations: [{ function: forwardHost, eventType: cloudfront.FunctionEventType.VIEWER_REQUEST }],
       },
       additionalBehaviors: {
         // Next.js build output has content hashes in its file names, so it can be cached for a year

@@ -18,3 +18,66 @@
 .dash .advisor-root .card{background:var(--glass);-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3);border:1px solid var(--glass-edge);box-shadow:0 0 0 1px var(--glass-rim),var(--glass-shadow)}
 .dash .advisor-root .opt:disabled{opacity:.55;cursor:not-allowed}
 .dash .pulse-root .ft p,.dash .advisor-root .ft p{margin:18px 0 0;font-size:13px;color:var(--shale);max-width:110ch}
+
+/* ---------- Glass: frosted panels over a lit field, so the blur has something to show ---------- */
+.dash,.dash .reg,.dash .pulse-root,.dash .advisor-root{
+  --glass:linear-gradient(150deg,#ffffff94 0%,#ffffff5c 55%,#ffffff42 100%);
+  --glass-strong:#ffffffd1;
+  --glass-edge:#ffffffbf;
+  --glass-rim:#0d18020f;
+  --glass-shadow:inset 0 1px 0 #ffffffe6,inset 0 -1px 0 #ffffff33,0 1px 2px #0d18020a,0 14px 34px -16px #0d180238;
+}
+.dash{
+  background:
+    radial-gradient(40% 44% at 6% 4%,#b2be8b8c,#b2be8b00 72%),
+    radial-gradient(34% 40% at 98% 8%,#eadac7,#eadac700 72%),
+    radial-gradient(42% 46% at 74% 98%,#9ead6966,#9ead6900 72%),
+    radial-gradient(30% 34% at 32% 62%,#beb2904d,#beb29000 72%),
+    linear-gradient(160deg,#eef0e7 0%,#f3eee7 48%,#ece2d4 100%);
+  background-attachment:fixed;
+  isolation:isolate;
+}
+/* three soft rings, the landing page's motif, behind the work */
+.dash::before{
+  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.7;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 1000'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%239ead69'/%3E%3Cstop offset='.55' stop-color='%23ffffff'/%3E%3Cstop offset='1' stop-color='%23eadac7'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg fill='none' stroke='url(%23g)'%3E%3Cellipse cx='560' cy='440' rx='390' ry='300' transform='rotate(-24 560 440)' stroke-width='12' stroke-opacity='.6'/%3E%3Cellipse cx='560' cy='440' rx='295' ry='226' transform='rotate(-31 560 440)' stroke-width='9' stroke-opacity='.55'/%3E%3Cellipse cx='560' cy='440' rx='190' ry='148' transform='rotate(-16 560 440)' stroke-width='7' stroke-opacity='.5'/%3E%3C/g%3E%3C/svg%3E") no-repeat right -220px top -160px/min(1100px,95vw) auto;
+}
+.dash .glass{-webkit-backdrop-filter:blur(26px) saturate(1.7);backdrop-filter:blur(26px) saturate(1.7);border-radius:16px}
+.dash .reg .panel,.dash .pulse-root .panel,.dash .advisor-root .card{-webkit-backdrop-filter:blur(26px) saturate(1.7);backdrop-filter:blur(26px) saturate(1.7);border-radius:16px}
+
+/* ---------- Sidebar: narrower, glass, the site switch under the name ---------- */
+.app{grid-template-columns:212px minmax(0,1fr)}
+.side{gap:16px;padding:20px 12px 14px;background:linear-gradient(180deg,#ffffff70,#ffffff42);-webkit-backdrop-filter:blur(30px) saturate(1.7);backdrop-filter:blur(30px) saturate(1.7);border-right:1px solid #ffffffb3;box-shadow:inset -1px 0 0 #0d18020d,8px 0 30px -24px #0d180240}
+.side .mark{padding:0 8px;font-size:18px;gap:7px}
+.side .prev{gap:6px}
+.side .prev .lt{margin:0 0 5px 4px;font-size:12px;letter-spacing:.01em}
+.side .seg{padding:3px;border-radius:11px;background:#ffffff59;border:1px solid #ffffffb3;box-shadow:inset 0 1px 2px #0d18020f}
+.side .seg button{font-size:13px;min-height:32px;padding:5px 2px;border-radius:8px}
+.side .seg button[aria-pressed=true]{background:linear-gradient(180deg,#fff,#ffffffd9);box-shadow:0 1px 2px #0d18021f,0 4px 10px -6px #0d180240}
+.side .nav{gap:2px}
+.side .nav a{gap:10px;padding:9px 10px;font-size:15px;border-radius:10px}
+.side .nav a svg{width:19px;height:19px;stroke-width:1.75}
+.side .nav a:hover{background:#ffffff73}
+.side .nav a[aria-current=page]{background:linear-gradient(150deg,#ffffffeb,#ffffffb3);border-color:#ffffffd9;box-shadow:inset 0 1px 0 #fff,0 1px 2px #0d18020f,0 8px 20px -12px #0d180240}
+.side .me{padding:8px;gap:8px}
+.side .me .av{width:34px;height:34px;font-size:13px}
+.side .me .nm b{font-size:14px}
+.side .me .nm span{font-size:12px}
+.side .me .ib{width:34px;height:34px;border-radius:10px}
+.dash .ib svg,.dash .find svg{fill:none}
+@media(max-width:900px){
+  .app{grid-template-columns:minmax(0,1fr)}
+  .side{background:#ffffff8c;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}
+  .side .prev{order:3;flex-basis:100%;display:block}
+}
+
+/* the register in glass: figures as tiles, the card's boxes and the dialogs frosted */
+.dash section.reg .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(10.5em,1fr));gap:12px;border-top:0;margin-bottom:16px}
+.dash section.reg .kpi{padding:14px 16px 13px;border:1px solid var(--glass-edge);border-radius:16px;background:var(--glass);box-shadow:0 0 0 1px var(--glass-rim),var(--glass-shadow);-webkit-backdrop-filter:blur(26px) saturate(1.7);backdrop-filter:blur(26px) saturate(1.7)}
+.dash section.reg .box{background:#ffffff59;border:1px solid #ffffffb3;box-shadow:inset 0 1px 0 #ffffffd9}
+.dash section.reg dialog{background:#fbfaf8f2;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+.side .me .nm span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.side .me{padding:8px 6px;gap:6px}
+.side .me .av{width:30px;height:30px;font-size:12px}
+.side .me .ib{width:30px;height:30px}
+.side .me .ib svg{width:16px;height:16px}

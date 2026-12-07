@@ -1,16 +1,17 @@
 "use client";
 
+import { Bell, FileBadge, LayoutDashboard, Orbit, Search, Sparkles, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { chooseSite } from "./actions";
 
 /** The four sections; the current one is marked for screen readers and the eye. */
-const SECTIONS = [
-  { href: "/dashboard", label: "Overview", icon: <><rect x="3" y="3" width="6" height="6" rx="1.5" /><rect x="11" y="3" width="6" height="6" rx="1.5" /><rect x="3" y="11" width="6" height="6" rx="1.5" /><rect x="11" y="11" width="6" height="6" rx="1.5" /></> },
-  { href: "/dashboard/visualise", label: "Visualise", icon: <><ellipse cx="10" cy="10" rx="7.6" ry="3.3" transform="rotate(-32 10 10)" /><ellipse cx="10" cy="10" rx="7.6" ry="3.3" transform="rotate(32 10 10)" /><circle cx="10" cy="10" r="1.5" /></> },
-  { href: "/dashboard/advisor", label: "Advisor", icon: <><rect x="3" y="4.5" width="14" height="12.5" rx="2" /><path d="M3 8.5h14M7 2.5v4M13 2.5v4" /><path d="m7.4 12.6 1.8 1.8 3.5-3.6" /></> },
-  { href: "/dashboard/certificates", label: "Certificates", icon: <><path d="M5 2.5h7l3 3v12H5z" /><path d="M12 2.5v3h3" /><circle cx="10" cy="11" r="2.3" /><path d="m8.7 12.9-.7 3 2-1 2 1-.7-3" /></> },
+const SECTIONS: { href: string; label: string; Icon: LucideIcon }[] = [
+  { href: "/dashboard", label: "Overview", Icon: LayoutDashboard },
+  { href: "/dashboard/visualise", label: "Visualise", Icon: Orbit },
+  { href: "/dashboard/advisor", label: "Advisor", Icon: Sparkles },
+  { href: "/dashboard/certificates", label: "Certificates", Icon: FileBadge },
 ];
 
 export function Nav({ counts }: { counts: { overdue: number; approvals: number } }) {
@@ -23,7 +24,7 @@ export function Nav({ counts }: { counts: { overdue: number; approvals: number }
         const tint = s.label === "Overview" ? { "--f": "var(--jasper-tint)", "--i": "var(--jasper)" } : { "--f": "var(--ochre-tint)", "--i": "var(--ochre-ink)" };
         return (
           <Link key={s.href} href={s.href} aria-current={on ? "page" : undefined}>
-            <svg viewBox="0 0 20 20" aria-hidden="true">{s.icon}</svg>
+            <s.Icon size={19} strokeWidth={1.75} aria-hidden="true" />
             {s.label}
             {ct > 0 && (
               <span className="ct" style={tint as React.CSSProperties} aria-label={s.label === "Overview" ? `${ct} overdue` : `${ct} waiting for approval`}>{ct}</span>
@@ -89,7 +90,7 @@ export function Tools({ items, alerts, today }: { items: SearchItem[]; alerts: A
   return (
     <div className="tools" ref={box}>
       <div className="find">
-        <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.6" /><path d="m10.5 10.5 3.2 3.2" /></svg>
+        <Search size={16} strokeWidth={1.75} aria-hidden="true" />
         <input
           type="search" placeholder="Find an instrument" autoComplete="off" value={q}
           aria-label="Find an instrument by tag, serial, type or area" aria-expanded={open === "find" && !!q}
@@ -112,7 +113,7 @@ export function Tools({ items, alerts, today }: { items: SearchItem[]; alerts: A
         )}
       </div>
       <button type="button" className="ib" aria-label={alerts.length ? `Alerts, ${alerts.length}` : "Alerts"} aria-expanded={open === "alerts"} onClick={(e) => { e.stopPropagation(); setOpen(open === "alerts" ? null : "alerts"); }}>
-        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3a4.6 4.6 0 0 0-4.6 4.6v3L4 13.6h12l-1.4-3v-3A4.6 4.6 0 0 0 10 3z" /><path d="M8.2 16.2a2 2 0 0 0 3.6 0" /></svg>
+        <Bell size={18} strokeWidth={1.75} aria-hidden="true" />
         {alerts.length > 0 && <b>{alerts.length}</b>}
       </button>
       {open === "alerts" && (

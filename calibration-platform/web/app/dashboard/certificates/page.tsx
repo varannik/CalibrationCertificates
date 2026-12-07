@@ -1,3 +1,4 @@
+import { Download } from "lucide-react";
 import { Suspense } from "react";
 import { fmtDate, pl, siteLabel, statusOf } from "@/lib/calib";
 import { dashboardContext, getMe, today as todayAt } from "@/lib/data";
@@ -49,7 +50,7 @@ async function Register({ searchParams }: { searchParams: Search }) {
           <div className="acts">
             {sites.map((s) => (
               <a key={s} className="btn" href={`/api/export?site=${s}`} download>
-                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8m0 0 3-3m-3 3L5 7M3 12v2h10v-2" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                <Download size={16} strokeWidth={1.75} aria-hidden="true" />
                 {sites.length > 1 ? `Export ${siteLabel(s)} CSV` : "Export CSV"}
               </a>
             ))}

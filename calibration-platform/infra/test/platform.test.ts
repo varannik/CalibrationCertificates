@@ -85,6 +85,16 @@ describe("dev environment", () => {
     stack("network").hasResourceProperties("AWS::ElasticLoadBalancingV2::LoadBalancer", { Scheme: "internal" });
   });
 
+  it("forwards the viewer's host so Next.js accepts Server Actions behind CloudFront", () => {
+    const net = stack("network");
+    net.hasResourceProperties("AWS::CloudFront::Function", { FunctionCode: Match.stringLikeRegexp("x-forwarded-host") });
+    net.hasResourceProperties("AWS::CloudFront::Distribution", {
+      DistributionConfig: Match.objectLike({
+        DefaultCacheBehavior: Match.objectLike({ FunctionAssociations: [Match.objectLike({ EventType: "viewer-request" })] }),
+      }),
+    });
+  });
+
   it("invokes Claude Opus 5.5 in eu-west-2 by its in-region model ID", () => {
     const ai = stack("ai");
     ai.hasResourceProperties("AWS::Lambda::Function", {

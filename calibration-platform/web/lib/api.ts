@@ -1,4 +1,5 @@
 import { fetchAuthSession } from "aws-amplify/auth/server";
+import { io } from "next/cache";
 import { cookies } from "next/headers";
 import { amplify } from "./amplify";
 
@@ -8,7 +9,7 @@ export const FIXTURES = process.env.NODE_ENV === "development" && process.env.CA
 /** The signed-in person's access token, or null when there is no valid session. */
 export async function accessToken(): Promise<string | null> {
   if (FIXTURES) return "fixtures";
-  await cookies(); // request time only: the prerendered shell stops here, before Amplify needs its environment
+  await io(); // request time only: Amplify reads the clock to check the token, which a prerender must not do
   const { runWithAmplifyServerContext } = amplify();
   return runWithAmplifyServerContext({
     nextServerContext: { cookies },

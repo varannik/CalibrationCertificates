@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { LogOut } from "lucide-react";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { displayName, initials, ROLE_LABEL, siteLabel, statusOf } from "@/lib/calib";
@@ -33,6 +34,10 @@ function SidebarFrame({ children }: { children?: ReactNode }) {
   );
 }
 
+// Holcim first: the plant with the register; any other site follows in name order
+const SITE_ORDER = ["holcim", "fujairah"];
+const bySiteOrder = (a: string, b: string) => (SITE_ORDER.indexOf(a) + 1 || 99) - (SITE_ORDER.indexOf(b) + 1 || 99) || a.localeCompare(b);
+
 async function Sidebar() {
   const { me, chosen, instruments } = await dashboardContext();
   const today = await todayAt();
@@ -42,15 +47,13 @@ async function Sidebar() {
   const roles = me.roles.map((r) => ROLE_LABEL[r]).join(", ") || "No role yet";
   return (
     <SidebarFrame>
+      {me.sites.length > 1 && <SiteSwitch sites={[...me.sites].sort(bySiteOrder).map((s) => ({ id: s, label: siteLabel(s) }))} value={chosen} />}
       <Nav counts={{ overdue, approvals }} />
-      {me.sites.length > 1 && <SiteSwitch sites={me.sites.map((s) => ({ id: s, label: siteLabel(s) }))} value={chosen} />}
       <div className="me glass">
         <span className="av" aria-hidden="true">{initials(who)}</span>
-        <span className="nm"><b>{who}</b><span>{roles}, {me.sites.map(siteLabel).join(" and ") || "no site yet"}</span></span>
+        <span className="nm" title={`${roles}, ${me.sites.map(siteLabel).join(" and ") || "no site yet"}`}><b>{who}</b><span>{roles}</span></span>
         <form action="/api/auth/logout" method="post">
-          <button className="ib" aria-label="Sign out">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 4H4.5v12H8M12 6.5 15.5 10 12 13.5M15.5 10H8" /></svg>
-          </button>
+          <button className="ib" aria-label="Sign out" title="Sign out"><LogOut size={17} strokeWidth={1.75} aria-hidden="true" /></button>
         </form>
       </div>
     </SidebarFrame>
