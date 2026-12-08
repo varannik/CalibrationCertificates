@@ -46,7 +46,7 @@ export function alertsFor(me: Me, list: Instrument[], records: SiteRecord[], tod
   }
   for (const r of records) {
     if (!r.audit) {
-      out.push({ key: `aud-${r.id}`, title: `No audit date set for ${siteLabel(r.id)}`, sub: can.setAuditDate(me, r.id) ? "Enter it on the Overview" : "A quality engineer at the site enters it", href: "/dashboard#audit" });
+      out.push({ key: `aud-${r.id}`, title: `No audit date set for ${siteLabel(r.id)}`, sub: can.setAuditDate(me, r.id) ? "Enter it on the Overview" : "A quality engineer or manager at the site enters it", href: "/dashboard#audit" });
     } else {
       const n = daysToDue({ due_on: r.audit.on }, today) ?? 0;
       if (n >= 0 && n <= 120) out.push({ key: `aud-${r.id}`, title: `${siteLabel(r.id)} audit in ${pl(n, "day")}`, sub: `${fmtDate(r.audit.on)}, ${r.audit.kind}`, href: "/dashboard#audit" });

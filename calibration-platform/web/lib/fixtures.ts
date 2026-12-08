@@ -132,6 +132,9 @@ export function fixtureUpload(id: string, bytes: Uint8Array): boolean {
 export async function fixtureApi(p: string, init: RequestInit): Promise<Response> {
   const who = await me(), role = who.roles[0];
   await io(); // the seed and timestamps read the clock: request time only
+  // CALIB_FIXTURES_DELAY_MS slows every call, to see loading states locally
+  const delay = Number(process.env.CALIB_FIXTURES_DELAY_MS ?? 0);
+  if (delay > 0) await new Promise((r) => setTimeout(r, delay));
   const s = db();
   const method = (init.method ?? "GET").toUpperCase();
   const url = new URL(p, "http://fixtures");
@@ -233,7 +236,7 @@ export async function fixtureApi(p: string, init: RequestInit): Promise<Response
     if (!SITES.includes(site)) return json(404, { message: "Site not found" });
     if (method === "GET" && !r.rest) return json(200, siteRecord(site));
     if (method === "PUT" && r.rest === "/audit") {
-      if (role !== "quality") return no("SetAuditDate");
+      if (role !== "quality" && role !== "manager") return no("SetAuditDate");
       if (!AUDIT_KINDS.includes(body.kind)) return json(400, { message: "Unknown kind of audit" });
       if (String(body.auditOn) <= todayIso()) return json(400, { message: "The audit date must be after today" });
       const prev = s.audits[site] as { on: string; kind: string } | undefined;

@@ -1,6 +1,9 @@
-// Only quality engineers enter or change a site's audit date
+// Quality engineers and managers enter or change the audit date of their own sites
 permit (
-  principal in Calibration::Role::"quality",
+  principal,
   action == Calibration::Action::"SetAuditDate",
   resource is Calibration::Site
-) when { principal.sites.contains(resource.site) };
+) when {
+  (principal in Calibration::Role::"quality" || principal in Calibration::Role::"manager") &&
+  principal.sites.contains(resource.site)
+};

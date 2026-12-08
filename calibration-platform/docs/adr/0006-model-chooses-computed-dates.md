@@ -16,3 +16,7 @@ not by the planner, so the dashboard now records each site's audit date and type
 toward that date: `computeFacts` evaluates it as the only candidate, the model explains the campaign and writes the
 briefing, and the schema still lets it name only that date. Until a date is entered there is nothing to plan, and no
 recommendation or briefing is stored that week.
+
+**Amended 2026-12-08: managers enter it too.** A site manager often agrees the audit date with the audit body, so
+`SetAuditDate` now permits the manager role as well as quality engineers, each at their own sites only. Technicians
+and viewers still cannot set it.

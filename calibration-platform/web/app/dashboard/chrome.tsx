@@ -4,6 +4,7 @@ import { Bell, FileBadge, LayoutDashboard, Orbit, Search, Sparkles, type LucideI
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { fmtLong } from "@/lib/calib";
 import { chooseSite } from "./actions";
 
 /** The four sections; the current one is marked for screen readers and the eye. */
@@ -65,6 +66,22 @@ export interface SearchItem { id: string; tag: string; type: string; area: strin
 export interface Alert { key: string; title: string; sub: string; href: string }
 
 /** Find an instrument by tag, serial, type or area, and the alerts bell. */
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** Today as three raised keys, day, month and year, at the top right beside the bell. */
+export function Calendar({ today }: { today: string }) {
+  const [y, m, d] = today.split("-");
+  const label = `Today, ${fmtLong(today)}`;
+  return (
+    <time className="cal3d" dateTime={today} aria-label={label} title={label}>
+      <span className="key d">{d}</span>
+      <span className="key m">{MONTHS[Number(m) - 1]}</span>
+      <span className="key y">{y}</span>
+    </time>
+  );
+}
+
+/** `today` is the date in Dubai as YYYY-MM-DD. */
 export function Tools({ items, alerts, today }: { items: SearchItem[]; alerts: Alert[]; today: string }) {
   const router = useRouter();
   const [q, setQ] = useState("");
@@ -123,7 +140,7 @@ export function Tools({ items, alerts, today }: { items: SearchItem[]; alerts: A
           )) : <div className="none">Nothing needs you right now.</div>}
         </div>
       )}
-      <span className="today">{today}</span>
+      <Calendar today={today} />
     </div>
   );
 }

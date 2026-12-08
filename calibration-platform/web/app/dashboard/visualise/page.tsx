@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { fmtDate, unitCode } from "@/lib/calib";
+import { unitCode } from "@/lib/calib";
 import { dashboardContext, today as todayAt } from "@/lib/data";
 import type { PulseRow } from "@/components/pulse/pulse";
 import { Tools } from "../chrome";
@@ -21,7 +21,7 @@ function Header({ children }: { children?: React.ReactNode }) {
     <header className="ph">
       <div>
         <h1>Calibration pulse</h1>
-        <p>One ring per site beside a 3D model of the plant. Click a slice or a piece of equipment to open its areas, then an area to fly to its sensors. Drag the date to look ahead.</p>
+        <p>One ring per site beside a 3D model of the plant. Click a slice or a piece of equipment to open its areas, then an area to fly to its sensors. Drag the date, or pick a day under Status on, to see what would lapse by then if nothing more is calibrated.</p>
       </div>
       {children}
     </header>
@@ -41,7 +41,7 @@ async function Content({ searchParams }: { searchParams: Search }) {
   const start = focus && /^[CLF]\|[\w .()-]*$/.test(focus) ? focus : chosen === "holcim" ? "holcim" : chosen === "fujairah" ? "fuj" : null;
   return (
     <>
-      <Header><Tools items={searchItems(instruments, today)} alerts={alertsFor(me, instruments, records, today)} today={fmtDate(today)} /></Header>
+      <Header><Tools items={searchItems(instruments, today)} alerts={alertsFor(me, instruments, records, today)} today={today} /></Header>
       <section className="view" aria-label="Calibration pulse">
         <PulseLoader rows={rows} audit={audit} focus={start} />
       </section>

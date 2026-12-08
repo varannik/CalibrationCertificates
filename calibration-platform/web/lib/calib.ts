@@ -206,7 +206,7 @@ const has = (me: Me, ...roles: Role[]) => roles.some((r) => me.roles.includes(r)
 export const can = {
   fieldWork: (me: Me, site: string) => me.sites.includes(site) && has(me, "technician", "quality"),
   changeInterval: (me: Me, site: string) => me.sites.includes(site) && has(me, "quality"),
-  setAuditDate: (me: Me, site: string) => me.sites.includes(site) && has(me, "quality"),
+  setAuditDate: (me: Me, site: string) => me.sites.includes(site) && has(me, "quality", "manager"),
   decide: (me: Me, site: string, uploadedBy: string) => me.sites.includes(site) && has(me, "quality") && uploadedBy !== me.sub,
   review: (me: Me, site: string, recordedBy: string) => me.sites.includes(site) && has(me, "quality") && recordedBy !== me.sub,
 };

@@ -9,8 +9,11 @@ import * as THREE from "three";
  * camera into them before the page changes.
  */
 interface Props {
-  /** where the rings sit: beside the front-page headline, or beside the sign-in card (slower, a little dimmer) */
-  place?: "hero" | "side";
+  /**
+   * where the rings sit: beside the front-page headline, beside the sign-in card (slower, a little dimmer), in the
+   * middle of the dashboard while a page loads, or parked at its top right behind the work, where they stop
+   */
+  place?: "hero" | "side" | "load" | "park";
   align?: boolean;
   launch?: boolean;
 }
@@ -89,10 +92,17 @@ function ringGeometry(r: number, w: number, d: number) {
 // these props, and the same rings glide to their new place instead of being replaced.
 export default function Rings({ place = "hero", align = false, launch = false }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const live = useRef({ place, align, launch });
+  const live = useRef({ place, align, launch, snap: false });
+  const wake = useRef<(() => void) | null>(null);
+  const born = useRef<number | null>(null);
   const [failed, setFailed] = useState(false);
 
-  useEffect(() => { live.current = { place, align, launch }; }, [place, align, launch]);
+  useEffect(() => {
+    // a change in the first moments (the page turned out to be loading) jumps there instead of gliding
+    const snap = born.current !== null && performance.now() - born.current < 400;
+    live.current = { place, align, launch, snap };
+    wake.current?.();
+  }, [place, align, launch]);
 
   useEffect(() => {
     const el = canvas.current;
@@ -130,18 +140,25 @@ export default function Rings({ place = "hero", align = false, launch = false }:
     };
     // where the group should be for the current place and screen shape; portrait fits the outer ring to the width
     const goal = () => {
-      const side = live.current.place === "side";
+      const place = live.current.place;
+      const halfH = Math.tan((camera.fov * Math.PI) / 360) * baseZ, halfW = halfH * camera.aspect;
+      if (place === "load") return { x: 0, y: 0.25, s: Math.min(0.62, (0.8 * Math.min(halfW, halfH)) / RINGS[0].r) };
+      if (place === "park") {
+        const s = camera.aspect >= 1.1 ? 0.85 : 0.62, r = s * RINGS[0].r;
+        return { x: halfW - 0.4 * r, y: halfH - 0.36 * r, s }; // tucked into the corner, the outer ring running off it
+      }
+      const side = place === "side";
       if (camera.aspect >= 1.1) return { x: side ? 2.0 : 1.7, y: 0, s: side ? 0.9 : 1 };
-      const halfW = Math.tan((camera.fov * Math.PI) / 360) * baseZ * camera.aspect;
       return { x: 0, y: side ? 0.4 : 1.25, s: Math.min(side ? 0.95 : 0.78, (1.15 * halfW) / RINGS[0].r) };
     };
-    const ro = new ResizeObserver(resize);
+    const ro = new ResizeObserver(() => { resize(); wake.current?.(); });
     ro.observe(el);
     resize();
 
     let tx = 0, ty = 0;
+    const dash = () => live.current.place === "load" || live.current.place === "park";
     const onMove = (e: PointerEvent) => {
-      if (reduce || e.pointerType === "touch") return;
+      if (reduce || e.pointerType === "touch" || dash()) return;
       tx = (e.clientX / window.innerWidth) * 2 - 1;
       ty = (e.clientY / window.innerHeight) * 2 - 1;
     };
@@ -158,8 +175,15 @@ export default function Rings({ place = "hero", align = false, launch = false }:
       const now = performance.now(), dt = Math.min((now - last) / 1000, 0.05);
       last = now;
       if (document.hidden) return;
-      const side = live.current.place === "side", g = goal(), k = settled ? 1 - Math.exp(-dt * 2.4) : 1;
+      if (live.current.snap) {
+        live.current.snap = false;
+        settled = false;
+        a = live.current.align ? 1 : 0;
+      }
+      const place = live.current.place, side = place === "side" || place === "park";
+      const g = goal(), k = settled ? 1 - Math.exp(-dt * 2.4) : 1;
       settled = true;
+      if (dash()) { tx = 0; ty = 0; }
       group.position.x += (g.x - group.position.x) * k;
       group.position.y += (g.y - group.position.y) * k;
       group.scale.setScalar(group.scale.x + (g.s - group.scale.x) * k);
@@ -183,10 +207,23 @@ export default function Rings({ place = "hero", align = false, launch = false }:
       group.rotation.set(py * 0.22, px * 0.32, 0);
       camera.position.z = baseZ - l * (baseZ - 3.2);
       renderer.render(scene, camera);
+      // parked and lined up, the rings stop: no more frames until something changes
+      const still = Math.abs(g.x - group.position.x) + Math.abs(g.y - group.position.y) + Math.abs(g.s - group.scale.x) < 0.003;
+      if (place === "park" && still && a > 0.998 && Math.abs(px) + Math.abs(py) < 0.002) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
     };
+    wake.current = () => {
+      if (raf) return;
+      last = performance.now();
+      raf = requestAnimationFrame(frame);
+    };
+    born.current = performance.now();
     frame();
 
     return () => {
+      wake.current = null;
       cancelAnimationFrame(raf);
       ro.disconnect();
       window.removeEventListener("pointermove", onMove);
@@ -199,7 +236,7 @@ export default function Rings({ place = "hero", align = false, launch = false }:
   if (failed) {
     // no WebGL: three still ellipses in the same colours
     return (
-      <svg className="rings" viewBox="0 0 1000 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <svg className="rings" data-place={place} viewBox="0 0 1000 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
         <defs>
           <linearGradient id="ringsFallback" x1="0" y1="0" x2="1" y2="1">
             <stop offset="0" stopColor="#9ead69" />
@@ -214,5 +251,5 @@ export default function Rings({ place = "hero", align = false, launch = false }:
       </svg>
     );
   }
-  return <canvas ref={canvas} className="rings" aria-hidden="true" />;
+  return <canvas ref={canvas} className="rings" data-place={place} aria-hidden="true" />;
 }

@@ -136,6 +136,18 @@ function buildGeo(C) {
   const MT = (m, op) => { m.userData.op = op; m.transparent = true; m.depthWrite = false; m.depthTest = false; C.mats.push(m); return m; };
   const put = (o, ro, parent) => { o.renderOrder = ro; o.frustumCulled = false; (parent || g).add(o); return o; };
   const arcPts = (r, a0, a1, z) => { const n = Math.max(8, Math.ceil(Math.abs(a1 - a0) / TAU * 256)), p = []; for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; p.push(new THREE.Vector3(r * Math.sin(a), r * Math.cos(a), z || 0)); } return p; };
+  // a dashed ring drawn as short bands: WebGL draws lines one pixel wide, too faint for the due-date ring
+  const dashRing = (r, w, dash, gap, color, op, ro) => {
+    const n = Math.max(12, Math.round(TAU * r / (dash + gap))), step = TAU / n, on = step * dash / (dash + gap), pos = [];
+    const at = (a, rr) => [rr * Math.sin(a), rr * Math.cos(a), 0];
+    for (let k = 0; k < n; k++) for (let j = 0; j < 3; j++) {
+      const a0 = k * step + on * j / 3, a1 = k * step + on * (j + 1) / 3;
+      const A = at(a0, r - w / 2), B = at(a0, r + w / 2), Cc = at(a1, r - w / 2), D = at(a1, r + w / 2);
+      pos.push(...A, ...B, ...Cc, ...Cc, ...B, ...D);
+    }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    return put(new THREE.Mesh(geo, MT(new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }), op)), ro);
+  };
   const line = (pts, color, op, dash, ro) => { const geo = new THREE.BufferGeometry().setFromPoints(pts); const l = new THREE.Line(geo, MT(dash ? new THREE.LineDashedMaterial({ color, dashSize: dash[0], gapSize: dash[1] }) : new THREE.LineBasicMaterial({ color }), op)); if (dash) l.computeLineDistances(); return put(l, ro || 2); };
   /* centre: disk, dot grid and rings */
   put(new THREE.Mesh(new THREE.CircleGeometry(0.6 * R, 96), MT(new THREE.MeshBasicMaterial({ color: 0xffffff }), 0.72)), 0);
@@ -172,7 +184,7 @@ function buildGeo(C) {
   const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute(tk, 3));
   put(new THREE.LineSegments(tg, MT(new THREE.LineBasicMaterial({ color: 0xbeb290 }), 0.9)), 2);
   line(arcPts(R, 0, TAU), 0x6f7f35, 0.9);
-  line(arcPts(R + 2 + WM * R * DUE, 0, TAU), 0x57544a, 0.7, [4, 6], 4);
+  dashRing(R + 2 + WM * R * DUE, 2.6, 7, 5, 0x2c3910, 0.92, 4); // the due-date ring: waves that cross it are overdue
   line(arcPts(R * 1.44, 0, TAU), 0xd4c6ab, 0.9, [2, 8]);
   /* waves: one line per instrument across its slice, plus a net between neighbouring lines */
   C.thick = C.n && C.n <= 30 ? 3 : 1; C.tk = Math.max(2, C.thick);
@@ -421,8 +433,9 @@ if (GL) {
     const io = new IntersectionObserver(es => { onScreen = es[0].isIntersecting; });
     io.observe(stage);
     let lw = stage.clientWidth;
-    const ro = new ResizeObserver(() => { if (stage.clientWidth !== lw) { lw = stage.clientWidth; layout(); } });
+    const ro = new ResizeObserver(() => { if (STOP.signal.aborted) return; if (stage.clientWidth !== lw) { lw = stage.clientWidth; layout(); } });
     ro.observe(stage);
+    STOP.signal.addEventListener('abort', () => { ro.disconnect(); io.disconnect(); });
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => circles.forEach(C => C.labels.forEach(l => { l.w = 0; })));
   } catch (e) { GL = false; }
 }
@@ -983,10 +996,15 @@ $('ix').addEventListener('click', () => { sel = null; panel(); modelFocus(); });
 $('insp').addEventListener('click', e => { if (e.target.closest('#imore') && sel) OPTS.open(sel.r.id); });
 
 /* ---------- time ---------- */
-const day = $('day'), maxOff = +day.max;
-let audOff = -1;
+const day = $('day'), dPick = $('dPick'), BASE = +day.max, LIMIT = 1095; // look ahead up to three years
+let maxOff = BASE, audOff = -1;
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+/* the slider covers six months, or as far as the picked date or the audit day when either is later */
+function setMax(n) { maxOff = Math.max(BASE, Math.min(LIMIT, Math.ceil(n))); day.max = maxOff; }
+dPick.min = iso(T0); dPick.max = iso(add(T0, LIMIT));
 function placeAudit() {
   audOff = AUDIT ? dd(T0, AUDIT) : -1;
+  if (audOff > maxOff && audOff <= LIMIT) setMax(audOff + 14);
   const on = audOff > 0 && audOff <= maxOff;
   ['mk', 'mkl', 'tAudit'].forEach(id => { $(id).hidden = !on; });
   if (on) { const p = audOff / maxOff * 100; $('mk').style.left = `calc(11px + (100% - 22px) * ${p / 100})`; $('mkl').style.left = `calc(11px + (100% - 22px) * ${p / 100})`; $('mkl').textContent = `Audit ${fmtS(AUDIT)}`; }
@@ -995,6 +1013,7 @@ placeAudit();
 function setOff(v) {
   off = Math.max(0, Math.min(maxOff, v)); day.value = off; day.style.setProperty('--p', (off / maxOff * 100) + '%');
   $('dOut').textContent = off ? fmt(VD()) : `today, ${fmtS(T0)}`;
+  dPick.value = iso(VD());
   $('liveTxt').textContent = off ? `Looking ahead ${pl(off, 'day')}` : `Register as of ${fmt(T0)}`;
   circles.forEach(C => { if (!C.leaving) { targets(C); recolor(C); if (C.labels.length) labelText(C); } });
   if (M3) recolorPins();
@@ -1003,6 +1022,15 @@ function setOff(v) {
 day.addEventListener('input', () => { stopPlay(); setOff(+day.value); });
 $('tToday').addEventListener('click', () => { stopPlay(); setOff(0); });
 $('tAudit').addEventListener('click', () => { stopPlay(); setOff(audOff); });
+// a picked day: the status then if nothing more is calibrated, the same as dragging to it
+dPick.addEventListener('change', () => {
+  if (!dPick.value) return;
+  stopPlay();
+  const n = Math.max(0, Math.min(LIMIT, dd(T0, parse(dPick.value))));
+  if (n > maxOff) { setMax(n); placeAudit(); }
+  setOff(n);
+});
+dPick.addEventListener('click', () => { try { dPick.showPicker(); } catch (e) { /* the field still takes typing */ } });
 AUDIT = OPTS.audit ? parse(OPTS.audit) : null; placeAudit();
 
 let timer = null;

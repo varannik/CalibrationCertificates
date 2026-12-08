@@ -1,6 +1,6 @@
 import { Download } from "lucide-react";
 import { Suspense } from "react";
-import { fmtDate, pl, siteLabel, statusOf } from "@/lib/calib";
+import { pl, siteLabel, statusOf } from "@/lib/calib";
 import { dashboardContext, getMe, today as todayAt } from "@/lib/data";
 import { Tools } from "../chrome";
 import { alertsFor, counts, searchItems, waitingList } from "../summary";
@@ -43,7 +43,7 @@ async function Register({ searchParams }: { searchParams: Search }) {
           <h1>Certificate register</h1>
           <p>One record per instrument, an append-only history of every change, and certificates kept as versions. A replacement waits for a quality engineer who did not upload it.</p>
         </div>
-        <Tools items={searchItems(instruments, today)} alerts={alertsFor(me, instruments, records, today)} today={fmtDate(today)} />
+        <Tools items={searchItems(instruments, today)} alerts={alertsFor(me, instruments, records, today)} today={today} />
       </header>
       <section className="view reg" aria-label="Certificate register">
         <div className="top">

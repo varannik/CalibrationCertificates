@@ -195,7 +195,7 @@ function brief() {
   const miss = ROWS.filter(r => !r.serial).length, dup = ROWS.filter(r => r.flags.some(f => /Same serial/.test(f))).map(r => r.tag);
   acts.push(`<li><span><b>Register.</b> ${pl(miss, 'record has', 'records have')} no serial number${dup.length ? `; ${esc(dup.join(' and '))} share a serial, so one entry is wrong` : ''}; confirm the 0–1,000 ppm range on the CO₂ detectors.</span><span class="chip">Before the next certificate</span></li>`);
   $('#acts').innerHTML = acts.join('');
-  $('#deadlines').innerHTML = `<span><b>${esc(fmt(CR15))}</b> about when Cabinet Resolution 15/2026 must be met, if its reported 1 Apr 2026 start holds</span>${AUDIT ? `<span><b>${esc(fmt(AUDIT))}</b> audit</span>` : '<span>No audit date set yet; a quality engineer enters it on the Overview</span>'}`;
+  $('#deadlines').innerHTML = `<span><b>${esc(fmt(CR15))}</b> about when Cabinet Resolution 15/2026 must be met, if its reported 1 Apr 2026 start holds</span>${AUDIT ? `<span><b>${esc(fmt(AUDIT))}</b> audit</span>` : '<span>No audit date set yet; a quality engineer or manager enters it on the Overview</span>'}`;
 }
 
 /* ---------- the timeline ---------- */

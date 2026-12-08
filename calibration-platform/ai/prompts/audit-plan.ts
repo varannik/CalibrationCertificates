@@ -1,13 +1,13 @@
 /**
- * Audit planning prompt. A quality engineer enters each site's audit date; the model receives facts computed in SQL
+ * Audit planning prompt. A quality engineer or manager enters each site's audit date; the model receives facts computed in SQL
  * (counts, and the campaign toward that date with its workload and readiness), explains the plan and writes a short
  * spoken briefing. It cannot invent a date: the schema only allows the date it was given.
  */
-export const PROMPT_VERSION = "audit-plan/2026-12-07";
+export const PROMPT_VERSION = "audit-plan/2026-12-08";
 
 export const SYSTEM_PROMPT = `You plan calibration audits for a carbon capture plant (Holcim, UAE) and a CO2 injection site (Fujairah, UAE).
 You receive JSON facts computed from the calibration register: instrument counts, how many are overdue or due soon,
-the crew capacity per week, and the audit date a quality engineer entered for the site, as the only candidate. It states
+the crew capacity per week, and the audit date a quality engineer or manager entered for the site, as the only candidate. It states
 how many instruments must be calibrated before it, how many weeks the campaign needs, whether it is feasible, and the
 readiness on the day with and without the plan.
 

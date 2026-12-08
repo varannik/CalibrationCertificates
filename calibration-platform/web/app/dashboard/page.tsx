@@ -6,6 +6,7 @@ import {
 } from "@/lib/calib";
 import { dashboardContext, getActivity, getBriefing, today as todayAt } from "@/lib/data";
 import { Tools } from "./chrome";
+import { RingsLoading } from "./scene";
 import { AuditCard, DueChart, type Bucket } from "./overview";
 import { alertsFor, auditPlan, counts, mayDecide, searchItems, waitingList } from "./summary";
 
@@ -17,8 +18,9 @@ export default function Overview() {
   );
 }
 
+/** While the register loads, the rings tumble in the middle of the page; when it arrives they line up and park. */
 function Loading() {
-  return <header className="ph"><div><h1>Overview</h1><p>Loading the register…</p></div></header>;
+  return <RingsLoading label="Loading the register…" />;
 }
 
 function finding(list: Instrument[], c: ReturnType<typeof counts>, sites: string[]) {
@@ -52,9 +54,9 @@ async function OverviewContent() {
       <header className="ph">
         <div>
           <h1>{finding(instruments, c, sites)}</h1>
-          <p>{where.charAt(0).toUpperCase() + where.slice(1)}, as of {fmtLong(today)}.</p>
+          <p>{where.charAt(0).toUpperCase() + where.slice(1)}.</p>
         </div>
-        <Tools items={searchItems(instruments, today)} alerts={alertsFor(me, instruments, records, today)} today={fmtDate(today)} />
+        <Tools items={searchItems(instruments, today)} alerts={alertsFor(me, instruments, records, today)} today={today} />
       </header>
       <section className="view ov" aria-label="Overview">
         <Kpis list={instruments} c={c} waiting={waiting} sites={sites} today={today} />
@@ -300,5 +302,5 @@ function briefingText(site: string, list: Instrument[], record: SiteRecord | nul
     (files ? `${files} of ${list.length} certificate files are stored so far, so uploading the rest is the first job. ` : "No certificate files are stored yet, so uploading the existing certificates is the first job. ") +
     (audit && plan
       ? `The ${audit.kind} audit is on ${fmtLong(audit.on)}. ${plan.campaign ? `${pl(plan.campaign, "more instrument falls", "more instruments fall")} due before then; calibrating ${plan.campaign === 1 ? "it" : "them"} ${plan.when}, one area at a time, keeps every instrument in date on the day.` : "Nothing else falls due before then."}`
-      : "No audit date is set yet, so there is no campaign to plan; a quality engineer can enter it on the dashboard.");
+      : "No audit date is set yet, so there is no campaign to plan; a quality engineer or manager can enter it on the dashboard.");
 }

@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { fmtDate, siteLabel, unitCode } from "@/lib/calib";
+import { siteLabel, unitCode } from "@/lib/calib";
 import { dashboardContext, today as todayAt } from "@/lib/data";
 import type { AdvisorRow } from "@/components/advisor/advisor";
 import { Tools } from "../chrome";
@@ -38,7 +38,7 @@ async function Content() {
   const audit = records.find((r) => r.id === site)?.audit?.on ?? null;
   return (
     <>
-      <Header site={site}><Tools items={searchItems(instruments, today)} alerts={alertsFor(me, instruments, records, today)} today={fmtDate(today)} /></Header>
+      <Header site={site}><Tools items={searchItems(instruments, today)} alerts={alertsFor(me, instruments, records, today)} today={today} /></Header>
       <section className="view" aria-label="Calibration advisor">
         {rows.length ? <AdvisorLoader site={site} rows={rows} audit={audit} />
           : <p className="ld">{siteLabel(site)} has no instruments in the register yet, so there is nothing to advise on.</p>}

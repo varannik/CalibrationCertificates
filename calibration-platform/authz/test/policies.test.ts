@@ -71,12 +71,14 @@ describe("Cedar policies", () => {
     assert.equal(decide(tech, "DecideRecommendation", rec), "deny");
   });
 
-  it("keeps the audit date to quality engineers at their own site", () => {
+  it("keeps the audit date to quality engineers and managers at their own site", () => {
     const site = (s = "holcim"): Res => ({ type: "Site", site: s });
     assert.equal(decide(quality, "SetAuditDate", site()), "allow");
+    assert.equal(decide(manager, "SetAuditDate", site()), "allow");
     assert.equal(decide(quality, "SetAuditDate", site("fujairah")), "deny");
+    assert.equal(decide(manager, "SetAuditDate", site("fujairah")), "deny");
     assert.equal(decide(tech, "SetAuditDate", site()), "deny");
-    assert.equal(decide(manager, "SetAuditDate", site()), "deny");
+    assert.equal(decide(viewer, "SetAuditDate", site()), "deny");
   });
 
   it("applies four eyes to rejecting a replacement", () => {

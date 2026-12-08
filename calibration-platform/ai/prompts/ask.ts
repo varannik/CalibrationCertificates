@@ -61,7 +61,7 @@ export const ASK_TOOLS = [
   },
   {
     name: "audit_plan",
-    description: "The site's audit date and type as a quality engineer entered them, and the latest weekly plan toward it: campaign dates and readiness on audit day with and without the plan.",
+    description: "The site's audit date and type as a quality engineer or manager entered them, and the latest weekly plan toward it: campaign dates and readiness on audit day with and without the plan.",
     input_schema: { type: "object" as const, properties: {}, additionalProperties: false },
   },
 ];

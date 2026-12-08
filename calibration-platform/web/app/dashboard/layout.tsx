@@ -5,6 +5,7 @@ import { Suspense, type ReactNode } from "react";
 import { displayName, initials, ROLE_LABEL, siteLabel, statusOf } from "@/lib/calib";
 import { dashboardContext, today as todayAt } from "@/lib/data";
 import { Nav, SiteSwitch } from "./chrome";
+import { DashScene } from "./scene";
 import "./dashboard.css";
 import "./dash-app.css";
 
@@ -17,10 +18,12 @@ export const metadata: Metadata = { title: "Calibration dashboard · 44.01" };
 export default function DashboardLayout({ children }: { children: ReactNode }) {
   return (
     <div className="dash app">
-      <Suspense fallback={<SidebarFrame />}>
-        <Sidebar />
-      </Suspense>
-      <main className="main">{children}</main>
+      <DashScene>
+        <Suspense fallback={<SidebarFrame />}>
+          <Sidebar />
+        </Suspense>
+        <main className="main">{children}</main>
+      </DashScene>
     </div>
   );
 }

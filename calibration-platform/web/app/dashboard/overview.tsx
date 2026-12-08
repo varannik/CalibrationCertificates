@@ -66,7 +66,7 @@ export function DueChart({ buckets, marks, empty }: { buckets: Bucket[]; marks: 
 
 interface Plan { toGo: number; inDate: number; total: number; campaign: number; span: string; files: number }
 
-/** Audit day: entered by a quality engineer; the card then plans what has to be calibrated before it. */
+/** Audit day: entered by a quality engineer or manager; the card then plans what has to be calibrated before it. */
 export function AuditCard(p: {
   site: string; siteName: string; audit: Audit | null; setByName: string | null; canSet: boolean; today: string;
   plan: Plan | null; now: { exp: number; d30: number }; briefing: string | null; others: { id: string; name: string; on: string | null }[];
@@ -110,7 +110,7 @@ export function AuditCard(p: {
                 {a && <button type="button" className="bt" onClick={() => setEditing(false)}>Cancel</button>}
               </div>
             </form>
-          ) : <p className="hint">A quality engineer at {p.siteName} enters the audit date.</p>}
+          ) : <p className="hint">A quality engineer or manager at {p.siteName} enters the audit date.</p>}
         </>
       ) : a && plan && (
         <>
@@ -131,7 +131,7 @@ export function AuditCard(p: {
             {p.canSet && <button type="button" className="bt" onClick={() => setEditing(true)}>Change the date</button>}
             <Link className="bt" href="/dashboard/advisor">Compare options</Link>
           </div>
-          {!p.canSet && <p className="hint">A quality engineer changes the audit date.</p>}
+          {!p.canSet && <p className="hint">A quality engineer or manager changes the audit date.</p>}
         </>
       )}
       {p.briefing && <details><summary>Read this week’s briefing</summary><p>{p.briefing}</p></details>}
