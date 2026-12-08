@@ -13,13 +13,14 @@
 .dash .pulse-root .band,.dash .advisor-root .band{padding-left:0;padding-right:0;padding-block:0}
 .dash .pulse-root .wrap,.dash .advisor-root .wrap{max-width:none}
 .dash .advisor-root .hd{margin-bottom:18px}
-.dash .advisor-root .card{background:var(--glass);-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3);border:1px solid var(--glass-edge);box-shadow:0 0 0 1px var(--glass-rim),var(--glass-shadow)}
+.dash .advisor-root .card{background:var(--glass);-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px);border:1px solid var(--glass-edge);box-shadow:0 0 0 1px var(--glass-rim),var(--glass-shadow)}
 .dash .advisor-root .opt:disabled{opacity:.55;cursor:not-allowed}
 .dash .pulse-root .ft p,.dash .advisor-root .ft p{margin:18px 0 0;font-size:13px;color:var(--shale);max-width:110ch}
 
 /* ---------- Glass: frosted panels over a lit field, so the blur has something to show ---------- */
 .dash,.dash .reg,.dash .pulse-root,.dash .advisor-root{
-  --glass:linear-gradient(150deg,#ffffff94 0%,#ffffff5c 55%,#ffffff42 100%);
+  /* clear glass: no fill of its own, so a card takes the colour of the page behind it, softened by the blur */
+  --glass:transparent;
   --glass-strong:#ffffffd1;
   --glass-edge:#ffffffbf;
   --glass-rim:#0d18020f;
@@ -42,8 +43,9 @@
 @media(max-width:900px){.dash .rings{left:0;width:100%}}
 .dash .ldr{min-height:calc(100svh - 110px);display:grid;place-items:end center;padding-bottom:12svh}
 .dash .ldr span{font-size:15px;color:var(--earth);padding:8px 18px;border-radius:999px;background:#ffffff6b;border:1px solid #ffffffb3;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 8px 24px -14px #0d180259}
-.dash .glass{-webkit-backdrop-filter:blur(26px) saturate(1.7);backdrop-filter:blur(26px) saturate(1.7);border-radius:16px}
-.dash .reg .panel,.dash .pulse-root .panel,.dash .advisor-root .card{-webkit-backdrop-filter:blur(26px) saturate(1.7);backdrop-filter:blur(26px) saturate(1.7);border-radius:16px}
+/* cards: blur only; saturating the backdrop is what turned them yellow over the sand and olive light */
+.dash .glass{-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px);border-radius:16px}
+.dash .reg .panel,.dash .pulse-root .panel,.dash .advisor-root .card{-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px);border-radius:16px}
 
 /* ---------- Sidebar: narrower, glass, the site switch under the name ---------- */
 .app{grid-template-columns:212px minmax(0,1fr)}
@@ -73,8 +75,8 @@
 
 /* the register in glass: figures as tiles, the card's boxes and the dialogs frosted */
 .dash section.reg .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(10.5em,1fr));gap:12px;border-top:0;margin-bottom:16px}
-.dash section.reg .kpi{padding:14px 16px 13px;border:1px solid var(--glass-edge);border-radius:16px;background:var(--glass);box-shadow:0 0 0 1px var(--glass-rim),var(--glass-shadow);-webkit-backdrop-filter:blur(26px) saturate(1.7);backdrop-filter:blur(26px) saturate(1.7)}
-.dash section.reg .box{background:#ffffff59;border:1px solid #ffffffb3;box-shadow:inset 0 1px 0 #ffffffd9}
+.dash section.reg .kpi{padding:14px 16px 13px;border:1px solid var(--glass-edge);border-radius:16px;background:var(--glass);box-shadow:0 0 0 1px var(--glass-rim),var(--glass-shadow);-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px)}
+.dash section.reg .box{background:transparent;border:1px solid #ffffffb3;box-shadow:inset 0 1px 0 #ffffffd9}
 .dash section.reg dialog{background:#fbfaf8f2;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
 .side .me .nm span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .side .me{padding:8px 6px;gap:6px}

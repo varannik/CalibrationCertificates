@@ -1,36 +1,40 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, useTransition, type FormEvent, type ReactNode, type SyntheticEvent } from "react";
 import { fmtDate } from "@/lib/calib";
+import { posText, unitNamed, type Pos } from "@/lib/layout";
 import {
   approveCertificate, certificateLink, closeReview, editDetails, finishUpload, recordCalibration, rejectCertificate, startUpload,
 } from "../actions";
+import { LocationDialog, LocationLine, type Placed } from "./location";
 
 /* ---------- a modal dialog on the native <dialog> element ---------- */
-function Modal({ open, onClose, title, sub, children }: { open: boolean; onClose: () => void; title: string; sub: string; children: ReactNode }) {
+export function Modal({ open, onClose, title, sub, wide, children }: { open: boolean; onClose: () => void; title: string; sub: string; wide?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current!;
     if (open && !d.open) d.showModal();
     if (!open && d.open) d.close();
   }, [open]);
+  // React passes close and cancel up from a dialog opened inside this one: act only on this dialog's own
+  const own = (e: SyntheticEvent) => { if (e.target === e.currentTarget) onClose(); };
   return (
-    <dialog ref={ref} onClose={onClose} onCancel={onClose}>
+    <dialog ref={ref} className={wide ? "wide" : undefined} onClose={own} onCancel={own}>
       {open && <div className="dlg"><h2>{title}</h2><p className="sub">{sub}</p>{children}</div>}
     </dialog>
   );
 }
 
-function Foot({ busy, submit, onCancel }: { busy: boolean; submit: string; onCancel: () => void }) {
+export function Foot({ busy, submit, onCancel, disabled }: { busy: boolean; submit: string; onCancel: () => void; disabled?: boolean }) {
   return (
     <div className="foot">
       <button type="button" className="btn" onClick={onCancel} disabled={busy}>Cancel</button>
-      <button type="submit" className="btn primary" disabled={busy}>{busy ? "Saving…" : submit}</button>
+      <button type="submit" className="btn primary" disabled={busy || disabled}>{busy ? "Saving…" : submit}</button>
     </div>
   );
 }
 
-function Toast({ text }: { text: string }) {
+export function Toast({ text }: { text: string }) {
   return text ? <p className="done" role="status">{text}</p> : null;
 }
 
@@ -190,15 +194,23 @@ export function ReviewButton({ instrumentId, tag }: { instrumentId: string; tag:
   );
 }
 
-interface FieldInstrument { id: string; tag: string; rowVersion: number; interval: number; area: string; description: string; make: string; rangeText: string; units: string; serial: string }
+interface FieldInstrument {
+  id: string; tag: string; site: string; unit: string; type: string; rowVersion: number; interval: number; area: string; pos: Pos | null;
+  description: string; make: string; rangeText: string; units: string; serial: string;
+}
 
-/** Record a calibration (optionally with its certificate) and edit the instrument's details. */
-export function FieldButtons({ instrument: i, canInterval, hasCurrent, today }: { instrument: FieldInstrument; canInterval: boolean; hasCurrent: boolean; today: string }) {
+/** Record a calibration (optionally with its certificate) and edit the instrument's details, its place on the plant included. */
+export function FieldButtons({ instrument: i, canInterval, hasCurrent, today, placed }: { instrument: FieldInstrument; canInterval: boolean; hasCurrent: boolean; today: string; placed: Placed[] }) {
   const [open, setOpen] = useState<"cal" | "edit" | null>(null);
   const [busy, start] = useTransition();
   const [err, setErr] = useState("");
   const [done, setDone] = useState("");
+  const [area, setArea] = useState(i.area);
+  const [loc, setLoc] = useState<Pos | null>(i.pos);
+  const [picking, setPicking] = useState(false);
   const close = () => setOpen(null);
+  const areas = unitNamed(i.site, i.unit)?.areas ?? [];
+  const startEdit = () => { setErr(""); setDone(""); setArea(i.area); setLoc(i.pos); setPicking(false); setOpen("edit"); };
 
   const calibrate = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -225,8 +237,11 @@ export function FieldButtons({ instrument: i, canInterval, hasCurrent, today }: 
   const edit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    const v: Record<string, string | number | null> = { rowVersion: i.rowVersion };
-    for (const k of ["area", "description", "make", "rangeText", "units", "serial"]) v[k] = String(f.get(k) ?? "").trim() || null;
+    const v: Record<string, string | number | number[] | null> = { rowVersion: i.rowVersion };
+    for (const k of ["description", "make", "rangeText", "units", "serial"]) v[k] = String(f.get(k) ?? "").trim() || null;
+    if (area !== i.area) v.area = area;
+    // a new area without a new pin: the API places it round the new area's equipment
+    if (posText(loc) !== posText(i.pos) && (loc || area === i.area)) v.location = loc;
     if (canInterval) v.intervalMonths = Number(f.get("interval"));
     start(async () => { const r = await editDetails(i.id, v); if (!r.ok) setErr(r.error); else { setDone("Details saved; each change is kept in the history."); close(); } });
   };
@@ -234,7 +249,7 @@ export function FieldButtons({ instrument: i, canInterval, hasCurrent, today }: 
   return (
     <>
       <button type="button" className="btn primary sm" onClick={() => { setErr(""); setDone(""); setOpen("cal"); }}>Record calibration</button>
-      <button type="button" className="btn sm" onClick={() => { setErr(""); setDone(""); setOpen("edit"); }}>Edit details</button>
+      <button type="button" className="btn sm" onClick={startEdit}>Edit details</button>
       <Toast text={done} />
       <Modal open={open === "cal"} onClose={close} title="Record calibration" sub={`${i.tag}: the due date moves to ${i.interval} months after the calibration date. An adjusted or failed result opens an out-of-tolerance review.`}>
         <form onSubmit={calibrate} noValidate>
@@ -254,7 +269,17 @@ export function FieldButtons({ instrument: i, canInterval, hasCurrent, today }: 
         <form onSubmit={edit} noValidate>
           <div className="fgrid">
             <label className="full"><span className="lt">Description</span><input className="in" name="description" defaultValue={i.description} /></label>
-            <label><span className="lt">Area</span><input className="in" name="area" defaultValue={i.area} /></label>
+            <label>
+              <span className="lt">Area<em>{i.unit}</em></span>
+              <select className="in" value={area} onChange={(e) => { const v = e.target.value; setArea(v); setLoc(v === i.area ? i.pos : null); if (v && v !== i.area) setPicking(true); }}>
+                {(!i.area || !areas.some((a) => a.name === i.area)) && <option value={i.area}>{i.area || "Area not assigned"}</option>}
+                {areas.map((a) => <option key={a.name} value={a.name}>{a.label}</option>)}
+              </select>
+            </label>
+            <LocationLine
+              pos={loc} disabled={!area} onOpen={() => setPicking(true)} onClear={() => setLoc(null)}
+              auto={!area ? "Choose an area to pin it on the plant" : area !== i.area ? "Placed automatically round the new area until you pin it" : "Placed automatically round its area"}
+            />
             <label><span className="lt">Make</span><input className="in" name="make" defaultValue={i.make} /></label>
             <label><span className="lt">Range</span><input className="in" name="rangeText" defaultValue={i.rangeText} /></label>
             <label><span className="lt">Units</span><input className="in" name="units" defaultValue={i.units} /></label>
@@ -265,6 +290,10 @@ export function FieldButtons({ instrument: i, canInterval, hasCurrent, today }: 
           <Foot busy={busy} submit="Save changes" onCancel={close} />
         </form>
       </Modal>
+      <LocationDialog
+        open={open === "edit" && picking && Boolean(area)} site={i.site} area={area} type={i.type} tag={i.tag} self={i.id}
+        value={loc} others={placed} onClose={() => setPicking(false)} onPick={(p) => { setLoc(p); setPicking(false); }}
+      />
     </>
   );
 }

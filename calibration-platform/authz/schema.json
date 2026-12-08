@@ -30,6 +30,7 @@
       "RecordCalibration": { "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Instrument"] } },
       "UploadCertificate": { "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Instrument"] } },
       "EditDetails": { "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Instrument"] } },
+      "AddInstrument": { "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Site"] } },
       "RequestReplacement": { "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Instrument"] } },
       "ChangeInterval": { "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Instrument"] } },
       "ApproveReplacement": { "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["CertificateVersion"] } },

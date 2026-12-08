@@ -126,3 +126,24 @@ begin
     if sqlerrm not like '%append-only%' then raise; end if;
   end;
 end $$;
+
+-- Adding instruments and pinning them on the plant model: the app role adds one at its own site and moves its pin,
+-- and a position is whole or empty, never half set
+set role app_rw;
+select set_config('app.sites', 'holcim', false);
+do $$
+declare n int;
+begin
+  insert into instrument (site_id, unit, area, tag, type, class, interval_months, pos_x, pos_y, pos_z)
+    values ('holcim', 'Liquefaction', 'Gas Washer', 'PT-NEW', 'Pressure Transmitter', 'P', 12, 7.5, 2.0, -3.2);
+  update instrument set pos_x = 8.0, pos_y = 2.5, pos_z = -3.0, row_version = row_version + 1 where tag = 'PT-NEW';
+  select count(*) into n from instrument where tag = 'PT-NEW' and pos_x = 8.0;
+  if n <> 1 then raise exception 'the moved pin was not saved'; end if;
+  begin
+    update instrument set pos_y = null where tag = 'PT-NEW';
+    raise exception 'a half-set position was allowed';
+  exception when check_violation then null;
+  end;
+  update instrument set pos_x = null, pos_y = null, pos_z = null where tag = 'PT-NEW';
+end $$;
+reset role;

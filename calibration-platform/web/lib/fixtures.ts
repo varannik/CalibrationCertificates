@@ -9,12 +9,13 @@ import path from "node:path";
 import { io } from "next/cache";
 import { cookies } from "next/headers";
 import { AUDIT_KINDS, addDaysIso, todayIso, type Role } from "./calib";
+import { CLASSES, INSTRUMENT_TYPES, onPad, posText, siteLayout, unitOfArea, type Pos } from "./layout";
 import { peopleFixture } from "./fixtures-people";
 
 type Row = Record<string, unknown>;
 interface Cert { id: string; instrument_id: string; version: number; status: string; scan_status: string; certificate_no: string | null; laboratory: string | null; calibrated_on: string | null; size_bytes: number; sha256: string; uploaded_by: string; uploaded_at: string; approved_by: string | null; approved_at: string | null; rejected_by: string | null; rejected_at: string | null; reject_reason: string | null; replace_reason: string | null; arrived: boolean }
 interface Ev { id: number; instrument_id: string; kind: string; occurred_at: string; actor: string; result: string | null; changes: Row[]; certificate_id: string | null; note: string | null }
-interface Inst extends Row { id: string; site_id: string; tag: string; unit: string; area: string | null; interval_months: number; last_calibrated: string | null; due_on: string | null; row_version: number; review_event_id: number | null }
+interface Inst extends Row { id: string; site_id: string; tag: string; unit: string; area: string | null; interval_months: number; last_calibrated: string | null; due_on: string | null; pos_x: number | null; pos_y: number | null; pos_z: number | null; row_version: number; review_event_id: number | null }
 
 const PEOPLE: Record<string, { name: string; email: string; role: Role }> = {
   u_quality: { name: "Aisha K.", email: "aisha.k@example.com", role: "quality" },
@@ -51,7 +52,7 @@ function seed() {
     id: uuid(), site_id: "holcim", unit: col(r, "unit"), area: col(r, "area") || null, tag: col(r, "tag"), type: col(r, "type"), description: col(r, "description") || null,
     make: col(r, "make") || null, range_text: col(r, "range") || null, units: col(r, "units") || null, serial: col(r, "serial") || null, class: col(r, "class") || "P",
     interval_months: Number(col(r, "interval_months")) || 12, last_calibrated: col(r, "last_calibrated") || null, due_on: col(r, "due_on") || null,
-    row_version: 1, updated_at: at(imported), review_event_id: null,
+    pos_x: null, pos_y: null, pos_z: null, row_version: 1, updated_at: at(imported), review_event_id: null,
   }));
   const certs: Cert[] = [];
   const events: Ev[] = [];
@@ -159,6 +160,52 @@ export async function fixtureApi(p: string, init: RequestInit): Promise<Response
     const site = url.searchParams.get("site");
     return json(200, { site, instruments: s.instruments.filter((i) => i.site_id === site).map(listRow) });
   }
+  // the same checks as services/shared/layout.ts, against the same layout
+  const pinOk = (site: string, area: string | null, v: unknown): Pos | string => {
+    const unit = area ? unitOfArea(site, area) : undefined;
+    if (!unit) return "Choose an area of the plant before pinning the instrument";
+    if (!Array.isArray(v) || v.length !== 3 || !v.every((n) => typeof n === "number" && Number.isFinite(n))) return "location must be [x, y, z] in metres";
+    const p = v.map((n: number) => Math.round(n * 100) / 100) as Pos;
+    return onPad(unit, p) ? p : `That spot is outside ${unit.label}: pin it on the unit's ground or equipment`;
+  };
+  const posOf = (i: Inst): Pos | null => (i.pos_x === null || i.pos_x === undefined ? null : [Number(i.pos_x), Number(i.pos_y), Number(i.pos_z)]);
+  if (method === "POST" && url.pathname === "/v1/instruments") {
+    const site = String(body.site ?? ""), area = String(body.area ?? ""), tag = String(body.tag ?? "").trim();
+    if (!field || !who.sites.includes(site)) return no("AddInstrument");
+    if (!siteLayout(site)) return json(400, { message: `${site} has no plant model yet, so it cannot take instruments` });
+    const unit = unitOfArea(site, area);
+    if (!unit) return json(400, { message: `${area} is not an area on the ${siteLayout(site)!.name} plant model` });
+    if (!/^[A-Za-z0-9][A-Za-z0-9 ._/()+-]{0,39}$/.test(tag)) return json(400, { message: "The tag takes letters, digits, spaces and - . _ / ( ) +, up to 40 characters" });
+    const type = INSTRUMENT_TYPES.find((t) => t.type === body.type);
+    if (!type) return json(400, { message: `type must be one of: ${INSTRUMENT_TYPES.map((t) => t.type).join(", ")}` });
+    const cls = body.class ? String(body.class) : type.cls;
+    if (!CLASSES.some((c) => c.code === cls)) return json(400, { message: `class must be one of ${CLASSES.map((c) => c.code).join(", ")}` });
+    const months = Number(body.intervalMonths);
+    if (!Number.isInteger(months) || months < 1 || months > 60) return json(400, { message: "intervalMonths must be 1 to 60" });
+    const last = body.lastCalibrated ? String(body.lastCalibrated) : null;
+    if (last && last > todayIso()) return json(400, { message: "The last calibration cannot be in the future" });
+    if (body.location == null) return json(400, { message: "Pin the instrument on the plant model first" });
+    const pos = pinOk(site, area, body.location);
+    if (typeof pos === "string") return json(400, { message: pos });
+    if (s.instruments.some((x) => x.site_id === site && x.tag === tag)) return json(409, { message: `${tag} is already in this site's register` });
+    let due: string | null = null;
+    if (last) { const d = new Date(`${last}T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() + months); d.setUTCDate(d.getUTCDate() - 1); due = d.toISOString().slice(0, 10); }
+    const text = (k: string) => (typeof body[k] === "string" && body[k].trim() ? String(body[k]).trim() : null);
+    const i: Inst = {
+      id: uuid(), site_id: site, unit: unit.name, area, tag, type: type.type, description: text("description"), make: text("make"), range_text: text("rangeText"),
+      units: text("units"), serial: text("serial"), class: cls, interval_months: months, last_calibrated: last, due_on: due,
+      pos_x: pos[0], pos_y: pos[1], pos_z: pos[2], row_version: 1, updated_at: new Date().toISOString(), review_event_id: null,
+    };
+    s.instruments.push(i);
+    const set = (f: string, to: unknown) => (to === null || to === undefined ? [] : [{ field: f, from: null, to }]);
+    log({
+      instrument_id: i.id, kind: "created", result: null, certificate_id: null, note: "Added on the register page",
+      changes: [...set("tag", tag), ...set("unit", unit.name), ...set("area", area), ...set("type", type.type), ...set("class", cls), ...set("description", i.description),
+        ...set("make", i.make), ...set("range_text", i.range_text), ...set("units", i.units), ...set("serial", i.serial), ...set("interval_months", months),
+        ...set("last_calibrated", last), ...set("due_on", due), { field: "location", from: null, to: posText(pos) }],
+    });
+    return json(201, listRow(i));
+  }
   if ((r = m(/^\/v1\/instruments\/(?<id>[^/]+)$/))) {
     const i = s.instruments.find((x) => x.id === r!.id);
     if (!i) return json(404, { message: "Instrument not found" });
@@ -166,7 +213,22 @@ export async function fixtureApi(p: string, init: RequestInit): Promise<Response
       if (!field) return no("EditDetails");
       if (Number(body.rowVersion) !== i.row_version) return json(409, { message: "Someone else changed this instrument; reload and try again" });
       const changes: Row[] = [];
-      for (const [k, c] of Object.entries({ area: "area", description: "description", make: "make", rangeText: "range_text", units: "units", serial: "serial" })) {
+      let area = i.area;
+      if ("area" in body && !(body.area == null || body.area === "") ) {
+        const u = unitOfArea(i.site_id, String(body.area));
+        if (!u) return json(400, { message: `${body.area} is not an area on the plant model` });
+        if (u.name !== i.unit) return json(400, { message: `${body.area} belongs to ${u.label}; an instrument stays in its own unit` });
+        area = String(body.area);
+      }
+      const before = posOf(i);
+      let pos = "location" in body ? (body.location === null ? null : pinOk(i.site_id, area, body.location)) : area !== i.area ? null : before;
+      if (typeof pos === "string") return json(400, { message: pos });
+      if (area !== i.area) { changes.push({ field: "area", from: i.area, to: area }); i.area = area; }
+      if (posText(pos) !== posText(before)) {
+        changes.push({ field: "location", from: posText(before), to: posText(pos) });
+        i.pos_x = pos?.[0] ?? null; i.pos_y = pos?.[1] ?? null; i.pos_z = pos?.[2] ?? null;
+      }
+      for (const [k, c] of Object.entries({ description: "description", make: "make", rangeText: "range_text", units: "units", serial: "serial" })) {
         if (k in body && (i[c] ?? null) !== body[k]) { changes.push({ field: c, from: i[c] ?? null, to: body[k] }); i[c] = body[k]; }
       }
       if ("intervalMonths" in body && Number(body.intervalMonths) !== i.interval_months) {

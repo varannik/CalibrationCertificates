@@ -69,7 +69,7 @@ describe("dev environment", () => {
   it("validates Cedar policies strictly in Verified Permissions", () => {
     const api = stack("api");
     api.hasResourceProperties("AWS::VerifiedPermissions::PolicyStore", { ValidationSettings: { Mode: "STRICT" } });
-    assert.equal(Object.keys(api.findResources("AWS::VerifiedPermissions::Policy")).length, 13);
+    assert.equal(Object.keys(api.findResources("AWS::VerifiedPermissions::Policy")).length, 14);
   });
 
   it("lets the API manage people only in its own user pool, and has a super admin group", () => {

@@ -80,6 +80,15 @@ make pipeline                    # create the pipeline once; it then updates its
 Migrations run automatically on every deploy (a CDK trigger on the data stack); `make db-migrate` and `make db-status`
 run them by hand. Prod takes a cluster snapshot before applying any migration.
 
+Technicians and quality engineers add single instruments on the Certificates page (**Add instrument**). They choose
+an existing site, one of its areas, and pin the sensor on the 3D plant. **Edit details** moves an instrument to
+another area of its unit or moves its pin. `make seed` stays the way to load many instruments at once. It never
+writes pins, so a reload keeps them; an unpinned instrument is placed round its area's equipment.
+
+Sites and areas come from [web/lib/layout.ts](web/lib/layout.ts), and each area has a piece of equipment in
+[web/components/pulse/plant.ts](web/components/pulse/plant.ts). The API checks against the same file. A new site or
+area is therefore a code change in both files, and `npm test -w services` fails if an area has no equipment.
+
 ## First deployment
 
 1. **Bootstrap** both regions once: `make bootstrap PROFILE=...` (eu-west-2 and us-east-1; CloudFront's WAF and

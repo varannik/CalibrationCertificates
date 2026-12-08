@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { InfoTip } from "@/components/info-tip";
-import { unitCode } from "@/lib/calib";
+import { posOf, unitCode } from "@/lib/calib";
 import { dashboardContext, today as todayAt } from "@/lib/data";
 import type { PulseRow } from "@/components/pulse/pulse";
 import { Tools } from "../chrome";
@@ -40,6 +40,7 @@ async function Content({ searchParams }: { searchParams: Search }) {
   const rows: PulseRow[] = instruments.map((i, n) => ({
     id: i.id, no: n + 1, unit: unitCode(i.unit), area: i.area ?? "", tag: i.tag, type: i.type, desc: i.description ?? "",
     make: i.make ?? "", range: i.range_text ?? "", units: i.units ?? "", cal: i.last_calibrated ?? "", due: i.due_on ?? "", sn: Boolean(i.serial),
+    pos: posOf(i),
   }));
   // the rings and the plant model show Holcim's audit day on the date slider
   const audit = records.find((r) => r.id === "holcim")?.audit?.on ?? null;

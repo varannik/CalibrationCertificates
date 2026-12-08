@@ -3,7 +3,7 @@ import type { Principal } from "./principal";
 
 /** Actions and resource types from authz/schema.json. */
 export type Action =
-  | "Read" | "Export" | "RecordCalibration" | "UploadCertificate" | "EditDetails" | "RequestReplacement"
+  | "Read" | "Export" | "RecordCalibration" | "UploadCertificate" | "EditDetails" | "AddInstrument" | "RequestReplacement"
   | "ApproveReplacement" | "ChangeInterval" | "DecideRecommendation" | "SetAuditDate" | "RejectReplacement" | "ReviewCalibration"
   | PeopleAction;
 /** What the super admin does on the People page (policies 12 and 13). */

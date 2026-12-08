@@ -6,8 +6,8 @@
 .reg a.row.on{background:#ffffffc2;box-shadow:inset 3px 0 0 var(--ol800)}
 .reg .row .c .wt{margin-left:6px}
 .reg a.btn{text-decoration:none}
-.reg .appr{margin-top:12px;padding:12px 14px;border-radius:12px;background:#efddb54d;border:1px solid #a7761840}
-.reg .appr.oot{background:#eed3cd4d;border-color:#963e3240}
+.reg .appr{margin-top:12px;padding:12px 14px;border-radius:12px;background:transparent;border:1px solid #a7761866;box-shadow:inset 3px 0 0 #a77618}
+.reg .appr.oot{border-color:#963e3266;box-shadow:inset 3px 0 0 #963e32}
 .reg .appr .ah{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px}
 .reg .appr .ah b{color:var(--earth)}
 .reg .appr .meta{margin-top:4px;font-size:14px;color:var(--shale)}
@@ -21,3 +21,23 @@
 .reg dialog h2{margin:0;font:600 22px/1.2 var(--font-geist),Geist,system-ui,sans-serif;letter-spacing:-.02em;color:var(--earth)}
 .reg dialog .sub{margin:4px 0 14px;font-size:14px;color:var(--shale)}
 .reg .tag,.reg .mono{font-family:var(--font-geist-mono),"Geist Mono",ui-monospace,monospace}
+
+/* the location picker: the plant model in a wide dialog, with the height and typed coordinates under it */
+.reg dialog.pk{max-width:min(1100px,calc(100vw - 24px))}
+.reg .pk-stage{position:relative;height:min(58vh,560px);border-radius:12px;overflow:hidden;background:linear-gradient(170deg,#eef0e6,#e6ded4);box-shadow:inset 0 0 0 1px var(--glass-rim)}
+.reg .pk-cv{display:block;width:100%;height:100%;outline:none}
+.reg .pk-cv:focus-visible{box-shadow:inset 0 0 0 2px var(--ol700)}
+.reg .pk-tag{position:absolute;left:0;top:0;pointer-events:none;white-space:nowrap;font:600 13px/1.2 var(--font-geist-mono),"Geist Mono",ui-monospace,monospace;color:#f1f0f0;background:#0d1802d9;border-radius:6px;padding:3px 7px}
+.reg .pk-note{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;color:var(--shale);font-size:14px}
+.reg .pk-ctl{display:grid;grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr));gap:10px 12px;margin-top:12px;align-items:end}
+.reg .pk-ctl label{display:grid;gap:4px;font-size:14px;font-weight:500;color:var(--earth)}
+.reg .pk-ctl label em{font-style:normal;font-weight:400;color:var(--shale);font-size:13px;margin-left:6px}
+.reg .pk-h input[type=range]{width:100%;accent-color:var(--ol700);height:38px}
+.reg .pk-read{margin:8px 0 0}
+.reg .pk-line{display:grid;gap:4px;font-size:14px;font-weight:500;color:var(--earth)}
+.reg .pk-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 10px;border-radius:10px;border:1px dashed #beb290}
+.reg .pk-at{flex:1 1 14em;font-weight:400;color:var(--rock)}
+.reg .pk-at.none{color:var(--shale)}
+.reg .acts .done{order:9}
+.reg .facts .lk{color:var(--ol700);font-size:13px;white-space:nowrap}
+@media(max-width:700px){.reg .pk-ctl{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.reg .pk-h{grid-column:1/-1}}

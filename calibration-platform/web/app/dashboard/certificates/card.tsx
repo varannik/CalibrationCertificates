@@ -1,10 +1,13 @@
 import { ApiError } from "@/lib/api";
+import Link from "next/link";
 import {
-  areaName, can, fmtDate, fmtTime, personName, pl, siteLabel, statusOf, statusText,
+  areaName, can, fmtDate, fmtTime, personName, pl, posOf, siteLabel, statusOf, statusText, unitCode,
   type Certificate, type Change, type HistoryEvent, type InstrumentDetail, type Me,
 } from "@/lib/calib";
+import { posText } from "@/lib/layout";
 import { getInstrument } from "@/lib/data";
 import { CertButtons, Decision, FieldButtons, ReviewButton, UploadButton } from "./card-actions";
+import type { Placed } from "./location";
 
 const KIND: Record<string, [string, string]> = {
   import: ["Imported", "#beb290"], created: ["Instrument added", "#8b9c44"], calibration: ["Calibrated", "#414f1b"], certificate: ["Certificate", "#576627"],
@@ -12,7 +15,7 @@ const KIND: Record<string, [string, string]> = {
   rejection: ["Replacement rejected", "#963e32"], review: ["Out-of-tolerance review closed", "#576627"],
 };
 const FIELD: Record<string, string> = {
-  last_calibrated: "Calibrated", due_on: "Due", area: "Area", description: "Description", make: "Make", range_text: "Range", units: "Units",
+  tag: "Tag", unit: "Unit", type: "Type", class: "Class", location: "On the plant", last_calibrated: "Calibrated", due_on: "Due", area: "Area", description: "Description", make: "Make", range_text: "Range", units: "Units",
   serial: "Serial", interval_months: "Interval (months)", current_certificate: "Current certificate", certificate: "Certificate",
   out_of_tolerance_review: "Out-of-tolerance review",
 };
@@ -20,6 +23,7 @@ const RESULT: Record<string, string> = { pass: "Passed as found", adjusted: "Adj
 const kb = (n: number) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 const isDate = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const val = (v: unknown) => (v === null || v === undefined || v === "" ? "not set" : isDate(v) ? fmtDate(String(v)) : String(v));
+const show = (field: string, v: unknown) => (field === "area" && v ? areaName(String(v)) : val(v));
 
 function certState(c: Certificate) {
   if (c.status === "current") return ["Current", "p-ok"];
@@ -32,7 +36,7 @@ function certState(c: Certificate) {
 }
 
 /** One instrument: its facts, its certificate versions, any decision waiting, and every change in its history. */
-export async function InstrumentCard({ id, me, today }: { id: string; me: Me; today: string }) {
+export async function InstrumentCard({ id, me, today, placed }: { id: string; me: Me; today: string; placed: Placed[] }) {
   let d: InstrumentDetail;
   try {
     d = await getInstrument(id);
@@ -46,6 +50,7 @@ export async function InstrumentCard({ id, me, today }: { id: string; me: Me; to
   const write = can.fieldWork(me, i.site_id);
   const events = history.filter((e) => !(e.kind === "certificate" && /upload started$/i.test(e.note ?? "")));
   const next = (certificates[0]?.version ?? 0) + 1;
+  const pos = posOf(i);
   return (
     <>
       <div className="dh">
@@ -54,6 +59,11 @@ export async function InstrumentCard({ id, me, today }: { id: string; me: Me; to
       </div>
       <dl className="facts">
         <dt>Location</dt><dd>{siteLabel(i.site_id)}, {i.unit}, {areaName(i.area)}</dd>
+        <dt>On the plant</dt>
+        <dd>
+          {pos ? posText(pos).replace(/^p/, "P") : "Placed automatically round its area"}
+          {" "}<Link className="lk" href={`/dashboard/visualise?focus=${encodeURIComponent(`${unitCode(i.unit)}|${i.area ?? ""}`)}`}>See it on the model</Link>
+        </dd>
         <dt>Type</dt><dd>{i.type}, class {i.class}</dd>
         <dt>Make</dt><dd>{i.make || "not recorded"}</dd>
         <dt>Range</dt><dd>{[i.range_text, i.units].filter(Boolean).join(" ") || "not recorded"}</dd>
@@ -134,7 +144,11 @@ export async function InstrumentCard({ id, me, today }: { id: string; me: Me; to
       {write && (
         <div className="btns">
           <FieldButtons
-            instrument={{ id: i.id, tag: i.tag, rowVersion: i.row_version, interval: i.interval_months, area: i.area ?? "", description: i.description ?? "", make: i.make ?? "", rangeText: i.range_text ?? "", units: i.units ?? "", serial: i.serial ?? "" }}
+            instrument={{
+              id: i.id, tag: i.tag, site: i.site_id, unit: i.unit, type: i.type, rowVersion: i.row_version, interval: i.interval_months, area: i.area ?? "", pos,
+              description: i.description ?? "", make: i.make ?? "", rangeText: i.range_text ?? "", units: i.units ?? "", serial: i.serial ?? "",
+            }}
+            placed={placed.filter((p) => p.site === i.site_id)}
             canInterval={can.changeInterval(me, i.site_id)}
             hasCurrent={Boolean(current)}
             today={today}
@@ -165,7 +179,7 @@ function Event({ e, me }: { e: HistoryEvent; me: Me }) {
       {changes.length > 0 && (
         <ul className="chg">
           {changes.map((c, n) => (
-            <li key={n}><span className="f">{FIELD[c.field]}:</span> {c.from !== undefined && c.from !== null && c.from !== "" && <><s>{val(c.from)}</s> → </>}{val(c.to)}</li>
+            <li key={n}><span className="f">{FIELD[c.field]}:</span> {c.from !== undefined && c.from !== null && c.from !== "" && <><s>{show(c.field, c.from)}</s> → </>}{show(c.field, c.to)}</li>
           ))}
         </ul>
       )}

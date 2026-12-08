@@ -7,6 +7,7 @@ import { ask, readTurns } from "../shared/ask";
 import { approveReplacement, getCertificate, logEvent, promoteAfterScan } from "../shared/certificates";
 import { toCsv } from "../shared/csv";
 import { transaction, type Db } from "../shared/db";
+import { parseArea, parseLocation, parseNewInstrument, posText, type Pos } from "../shared/layout";
 import { HttpError, badRequest, conflict, isoDate, json, notFound, optionalString, parseBody, requiredString, text } from "../shared/http";
 import { logger } from "../shared/logger";
 import { principalFromClaims, type Principal } from "../shared/principal";
@@ -51,7 +52,11 @@ async function instrumentOr404(d: Db, instrumentId: string): Promise<InstrumentR
 
 const INSTRUMENT_COLUMNS = `i.id, i.site_id, i.unit, i.area, i.tag, i.type, i.description, i.make, i.range_text, i.units, i.serial,
   i.class, i.interval_months, to_char(i.last_calibrated, 'YYYY-MM-DD') as last_calibrated, to_char(i.due_on, 'YYYY-MM-DD') as due_on,
-  i.row_version, i.updated_at`;
+  i.pos_x, i.pos_y, i.pos_z, i.row_version, i.updated_at`;
+
+/** The pin a row holds, or null when the model places it round its area. */
+const posOf = (r: Record<string, unknown>): Pos | null =>
+  r.pos_x === null || r.pos_x === undefined ? null : [Number(r.pos_x), Number(r.pos_y), Number(r.pos_z)];
 
 /** A display name for a Cognito subject, from the person table the /v1/me call keeps up to date. */
 const nameOf = (col: string) => `(select coalesce(p.name, p.email) from person p where p.sub = ${col})`;
@@ -170,13 +175,51 @@ const routes: Route[] = [
     return json(200, result);
   }],
 
+  // Add an instrument to an existing site: one of its areas on the plant model, pinned where it sits
+  ["POST", /^\/v1\/instruments$/, async ({ who, body }) => {
+    const n = parseNewInstrument(body(), todayInDubai());
+    await authorize(who, "AddInstrument", { type: "Site", id: n.site, site: n.site });
+    const created = await db(who, async (d) => {
+      const taken = await d.one("select 1 as x from instrument where site_id = :site and tag = :tag", { site: n.site, tag: n.tag });
+      if (taken) throw conflict(`${n.tag} is already in this site's register`);
+      const row = await d.one<{ id: string; due_on: string | null }>(
+        `insert into instrument (site_id, unit, area, tag, type, description, make, range_text, units, serial, class, interval_months,
+                                 last_calibrated, due_on, pos_x, pos_y, pos_z)
+         values (:site, :unit, :area, :tag, :type, :description, :make, :range_text, :units, :serial, :class, :months,
+                 cast(:last as date),
+                 (cast(:last as date) + make_interval(months => :months) - interval '1 day')::date,
+                 :x, :y, :z)
+         returning id, to_char(due_on, 'YYYY-MM-DD') as due_on`,
+        {
+          site: n.site, unit: n.unit, area: n.area, tag: n.tag, type: n.type, description: n.description, make: n.make,
+          range_text: n.rangeText, units: n.units, serial: n.serial, class: n.cls, months: n.intervalMonths, last: n.lastCalibrated,
+          x: n.location[0], y: n.location[1], z: n.location[2],
+        },
+      );
+      const set = (field: string, to: unknown) => (to === null || to === undefined ? [] : [{ field, from: null, to }]);
+      await logEvent(d, {
+        instrumentId: row!.id, kind: "created", actor: who.sub, note: "Added on the register page",
+        changes: [
+          ...set("tag", n.tag), ...set("unit", n.unit), ...set("area", n.area), ...set("type", n.type), ...set("class", n.cls),
+          ...set("description", n.description), ...set("make", n.make), ...set("range_text", n.rangeText), ...set("units", n.units),
+          ...set("serial", n.serial), ...set("interval_months", n.intervalMonths), ...set("last_calibrated", n.lastCalibrated),
+          ...set("due_on", row!.due_on), { field: "location", from: null, to: posText(n.location) },
+        ],
+      });
+      return d.one(`select ${INSTRUMENT_COLUMNS} from instrument i where i.id = cast(:id as uuid)`, { id: row!.id });
+    });
+    return json(201, created);
+  }],
+
   // Edit details; a change of interval needs the ChangeInterval permission too. Optimistic locking on row_version.
+  // The area is one of the unit's areas on the plant model; moving to another area unpins the instrument unless a new
+  // pin comes with it.
   ["PATCH", /^\/v1\/instruments\/(?<id>[^/]+)$/, async ({ who, params, body }) => {
     const instrumentId = id(params.id);
     const b = body();
     const seen = Number(b.rowVersion);
     if (!Number.isInteger(seen)) throw badRequest("rowVersion is required");
-    const editable = { area: "area", description: "description", make: "make", rangeText: "range_text", units: "units", serial: "serial" } as const;
+    const editable = { description: "description", make: "make", rangeText: "range_text", units: "units", serial: "serial" } as const;
     const updated = await db(who, async (d) => {
       const current = await d.one<Record<string, unknown> & InstrumentRow>(`select ${INSTRUMENT_COLUMNS} from instrument i where i.id = cast(:id as uuid)`, { id: instrumentId });
       if (!current) throw notFound("Instrument not found");
@@ -187,6 +230,16 @@ const routes: Route[] = [
         if (!(key in b)) continue;
         const value = optionalString(b[key], key, 300);
         if ((current[column] ?? null) !== value) { changes.push({ field: column, from: current[column] ?? null, to: value }); next[column] = value; }
+      }
+      const was = (current.area as string | null) ?? null;
+      // an instrument the register left without an area may stay so; one with an area moves only to another of its unit
+      const area = !("area" in b) || ((b.area === null || b.area === "") && was === null) ? was : parseArea(b.area, current.site_id, String(current.unit));
+      if (area !== was) { changes.push({ field: "area", from: was, to: area }); next.area = area; }
+      const before = posOf(current);
+      const pos = "location" in b ? parseLocation(b.location, current.site_id, area) : next.area !== undefined ? null : before;
+      if (posText(pos) !== posText(before)) {
+        changes.push({ field: "location", from: posText(before), to: posText(pos) });
+        next.pos_x = pos?.[0] ?? null; next.pos_y = pos?.[1] ?? null; next.pos_z = pos?.[2] ?? null;
       }
       if ("intervalMonths" in b) {
         const months = Number(b.intervalMonths);

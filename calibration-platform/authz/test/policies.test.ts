@@ -57,6 +57,15 @@ describe("Cedar policies", () => {
     assert.equal(decide(viewer, "RecordCalibration", instrument()), "deny");
   });
 
+  it("lets technicians and quality engineers add instruments to their own sites only", () => {
+    const site = (s = "holcim"): Res => ({ type: "Site", site: s });
+    assert.equal(decide(tech, "AddInstrument", site()), "allow");
+    assert.equal(decide(quality, "AddInstrument", site()), "allow");
+    assert.equal(decide(tech, "AddInstrument", site("fujairah")), "deny");
+    assert.equal(decide(viewer, "AddInstrument", site()), "deny");
+    assert.equal(decide(manager, "AddInstrument", site()), "deny");
+  });
+
   it("keeps interval changes to quality engineers", () => {
     assert.equal(decide(quality, "ChangeInterval", instrument()), "allow");
     assert.equal(decide(tech, "ChangeInterval", instrument()), "deny");

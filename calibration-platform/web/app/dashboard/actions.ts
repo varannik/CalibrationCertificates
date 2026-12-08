@@ -47,8 +47,18 @@ export async function recordCalibration(instrumentId: string, v: { calibratedOn:
   return run(() => post<{ due_on: string; reviewOpen: boolean }>(`/v1/instruments/${checkId(instrumentId)}/calibrations`, { ...v, note: v.note || undefined }));
 }
 
-export async function editDetails(instrumentId: string, v: Record<string, string | number | null>) {
+export async function editDetails(instrumentId: string, v: Record<string, string | number | number[] | null>) {
   return run(() => post(`/v1/instruments/${checkId(instrumentId)}`, v, "PATCH"));
+}
+
+export interface NewInstrumentForm {
+  site: string; area: string; location: [number, number, number]; tag: string; type: string; class: string; intervalMonths: number;
+  description: string; make: string; rangeText: string; units: string; serial: string; lastCalibrated: string;
+}
+
+/** Adds an instrument to an existing site, in one of its areas on the plant model and pinned where it sits. */
+export async function addInstrument(v: NewInstrumentForm) {
+  return run(() => post<{ id: string; tag: string }>("/v1/instruments", { ...v, site: checkSite(v.site) }));
 }
 
 export interface UploadTicket { certificateId: string; upload: { method: "PUT"; url: string; headers: Record<string, string> } }

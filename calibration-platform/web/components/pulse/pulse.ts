@@ -4,8 +4,11 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { createInstrumentModels } from "./models";
+import { LAYOUT } from "../../lib/layout";
+import { buildPlant, GEO, MM, PAD, place, reach, unitOfGroup } from "./plant";
 
-export interface PulseRow { id: string; no: number; unit: string; area: string; tag: string; type: string; desc: string; make: string; range: string; units: string; cal: string; due: string; sn: boolean }
+/** pos: where it is pinned, metres in its site's frame (lib/layout.ts); null: placed round its area automatically */
+export interface PulseRow { id: string; no: number; unit: string; area: string; tag: string; type: string; desc: string; make: string; range: string; units: string; cal: string; due: string; sn: boolean; pos: [number, number, number] | null }
 /** sites: the sites this page shows (the account's own, or the one picked in the sidebar); the others are not drawn. */
 export interface PulseOptions { rows: PulseRow[]; sites: string[]; audit: string | null; focus: string | null; open: (id: string) => void }
 
@@ -48,16 +51,14 @@ const cls = r => r.type === 'Pressure Safety Valve' ? 'S2'
   : (r.type === 'Humidity Sensor' || (r.type === 'Detector' && r.units === 'mg/l')) ? 'Q'
   : r.type === 'Pressure Gauge' ? 'I' : 'P';
 const months = r => r.c === 'Q' && /Honeywell/.test(r.make) ? 12 : CL[r.c].m;
-D.forEach(r => { r.c = cls(r); r.d0 = parse(r.due); r.k = r.unit + '|' + r.area; });
+// an instrument added with no calibration yet has no due date: it counts as due today
+D.forEach(r => { r.c = cls(r); r.nodate = !r.due; r.d0 = r.due ? parse(r.due) : T0; r.k = r.unit + '|' + r.area; });
+const dueOn = r => r.nodate ? 'not set: no calibration recorded yet' : fmt(r.d0);
+const calOn = r => r.cal ? fmt(parse(r.cal)) : 'not recorded';
 
 /* hierarchy: site, unit, area, instrument */
-const AN = {
-  'C|Flue Gas Pre-Treatment': 'Flue gas pre-treatment', 'C|Treated Flue Gas': 'Treated flue gas', 'C|CO2 Absorber Section-1': 'Absorber section 1', 'C|CO2 Absorber Section-2': 'Absorber section 2',
-  'C|Wash Water Section': 'Wash water', 'C|Co2 Stripper': 'CO₂ stripper', 'C|Co2 Stripper Overheads': 'Stripper overheads', 'C|Active Carbon Filter': 'Active carbon filter',
-  'C|Lean Amine Tank': 'Lean amine tank', 'C|Container - 1': 'Container 1', 'C|Container - 2': 'Container 2', 'C|': 'Area not assigned',
-  'L|Gas Washer': 'Gas washer', 'L|CO2 Balloon': 'CO₂ balloon', 'L|CO2 Compressor': 'CO₂ compressor', 'L|ACF Dryer': 'ACF dryer',
-  'L|CO2 Condenser': 'CO₂ condenser', 'L|CO2 Reboiler': 'CO₂ reboiler', 'L|Evaporator': 'Evaporator', 'L|Storage Tank': 'Storage tank'
-};
+const AN = { 'C|': 'Area not assigned' };
+LAYOUT.forEach(st => st.units.forEach(u => u.areas.forEach(x => { AN[u.code + '|' + x.name] = x.label; })));
 const AS = { 'C|Flue Gas Pre-Treatment': 'Pre-treatment', 'C|Treated Flue Gas': 'Treated gas', 'C|CO2 Absorber Section-1': 'Absorber 1', 'C|CO2 Absorber Section-2': 'Absorber 2', 'C|Co2 Stripper': 'Stripper', 'C|Co2 Stripper Overheads': 'Overheads', 'C|Active Carbon Filter': 'Carbon filter', 'C|Lean Amine Tank': 'Lean amine', 'C|': 'No area', 'L|CO2 Balloon': 'Balloon', 'L|CO2 Compressor': 'Compressor', 'L|CO2 Condenser': 'Condenser', 'L|CO2 Reboiler': 'Reboiler' };
 const AREAS = {};
 D.forEach(r => (AREAS[r.k] = AREAS[r.k] || []).push(r));
@@ -71,7 +72,7 @@ const UNIT_SITE = { C: 'holcim', L: 'holcim', F: 'fuj' };
 const shows = u => SHOWN.has(UNIT_SITE[u]);
 const SITES = [
   { id: 'holcim', name: 'Holcim', what: 'CO₂ capture and liquefaction', kind: 'site', children: [unitNode('C', 'Carbon capture'), unitNode('L', 'Liquefaction')] },
-  { id: 'fuj', name: 'Fujairah', what: 'CO₂ injection', kind: 'site', children: [{ id: 'F', name: 'CO₂ injection', kind: 'unit', children: [] }] }
+  { id: 'fuj', name: 'Fujairah', what: 'CO₂ injection', kind: 'site', children: [unitNode('F', 'CO₂ injection')] }
 ].filter(x => SHOWN.has(x.id));
 const ROOT = { id: 'root', name: SITES.length === 1 ? SITES[0].name : 'All sites', kind: 'root', children: SITES };
 const PAIR = SITES.length > 1; // two rings side by side at the top level
@@ -89,7 +90,7 @@ const dTo = r => dd(VD(), r.d0);
 const cnt = list => { const c = { exp: 0, d30: 0, ok: 0 }; list.forEach(r => c[stOf(dTo(r))]++); return c; };
 const dayTxt = d => d < 0 ? `overdue by ${pl(-d, 'day')}` : d === 0 ? 'due that day' : `due in ${pl(d, 'day')}`;
 const amp = d => d < 0 ? 0.72 + 0.28 * Math.min(1, -d / 90) : d <= 30 ? 0.6 - 0.25 * d / 30 : d <= 90 ? 0.35 - 0.2 * (d - 30) / 60 : d <= 180 ? 0.15 - 0.09 * (d - 90) / 90 : 0.06;
-const summary = n => { const L = leaves(n), c = cnt(L); if (!L.length) return 'Register not loaded yet'; if (c.exp) return `${c.exp} overdue of ${L.length}`; const nx = L.reduce((m, r) => Math.min(m, dTo(r)), 1e9); return `${L.length} in date, next due ${fmtS(add(VD(), nx))}`; };
+const summary = n => { const L = leaves(n), c = cnt(L); if (!L.length) return 'No instruments yet'; if (c.exp) return `${c.exp} overdue of ${L.length}`; const nx = L.reduce((m, r) => Math.min(m, dTo(r)), 1e9); return `${L.length} in date, next due ${fmtS(add(VD(), nx))}`; };
 
 /* ---------- 3D rings ---------- */
 const stage = $('stage'), lay = $('lay'), tip = $('tip');
@@ -282,12 +283,12 @@ function buildLabels(C) {
 }
 function labelText(C) {
   const node = C.node, L = leaves(node), c = cnt(L);
-  C.cl.el.innerHTML = C.empty ? `<b>${esc(siteOf(node) ? siteOf(node).name : node.name)}</b><span>${esc(node.kind === 'site' ? node.what : node.name)}<br>register not loaded yet</span>`
+  C.cl.el.innerHTML = C.empty ? `<b>${esc(siteOf(node) ? siteOf(node).name : node.name)}</b><span>${esc(node.kind === 'site' ? node.what : node.name)}<br>no instruments yet</span>`
     : `<b>${esc(node.name)}</b><em>${c.exp}</em><span>overdue of ${L.length}</span>`;
   C.cl.w = 0;
   C.slices.forEach(s => {
     const n = s.node;
-    if (n.kind === 'inst') { const d = dTo(n.r); s.lb.el.innerHTML = `<b class="tag">${esc(n.r.tag)}</b><span>${d < 0 ? 'overdue ' + pl(-d, 'day') : 'due ' + fmtS(n.r.d0)}</span>`; s.lb.pri = 50 - Math.max(-40, Math.min(40, d / 10)); }
+    if (n.kind === 'inst') { const d = dTo(n.r); s.lb.el.innerHTML = `<b class="tag">${esc(n.r.tag)}</b><span>${d < 0 ? 'overdue ' + pl(-d, 'day') : n.r.nodate ? 'no calibration yet' : 'due ' + fmtS(n.r.d0)}</span>`; s.lb.pri = 50 - Math.max(-40, Math.min(40, d / 10)); }
     else { const LL = leaves(n), cc = cnt(LL); s.lb.el.innerHTML = `<b>${esc(useShort && n.short ? n.short : n.name)}</b><span>${LL.length ? (cc.exp ? `${cc.exp} overdue of ${LL.length}` : cc.d30 ? `${cc.d30} due within 30 days` : `${LL.length} in date`) : 'no register yet'}</span>`; s.lb.pri = 10 + cc.exp * 2 + cc.d30; }
     s.lb.w = 0;
   });
@@ -403,8 +404,8 @@ function hit(e) {
 function tipHTML(h) {
   if (h.centre) return h.C.node.kind === 'root' || depth(focus) === 0 ? `<b>${esc(h.C.node.name)}</b><br><span class="m">${esc(summary(h.C.node))}</span>` : `<span class="m">Back to ${esc(focus.parent.kind === 'site' ? 'all sites' : focus.parent.name)}</span>`;
   const n = h.C.slices[h.si].node;
-  if (h.C.empty) return `<b>${esc(siteOf(n).name)}: ${esc(n.name)}</b><br><span class="m">Register not loaded yet</span>`;
-  if (n.kind === 'inst') { const r = n.r, d = dTo(r); return `<b class="tag">${esc(r.tag)}</b> <span class="m">${esc(r.type)}</span><br>${esc(CL[r.c].name)}, every ${pl(months(r), 'month')}<br>Last calibrated ${fmt(parse(r.cal))}<br>Due ${fmt(r.d0)}: ${dayTxt(d)}` + (r.fl || []).map(f => `<span class="fl">${esc(f)}</span>`).join(''); }
+  if (h.C.empty) return `<b>${esc(siteOf(n).name)}: ${esc(n.name)}</b><br><span class="m">No instruments on the register yet</span>`;
+  if (n.kind === 'inst') { const r = n.r, d = dTo(r); return `<b class="tag">${esc(r.tag)}</b> <span class="m">${esc(r.type)}</span><br>${esc(CL[r.c].name)}, every ${pl(months(r), 'month')}<br>Last calibrated ${calOn(r)}<br>Due ${dueOn(r)}${r.nodate ? '' : ': ' + dayTxt(d)}` + (r.fl || []).map(f => `<span class="fl">${esc(f)}</span>`).join(''); }
   const L = leaves(n), c = cnt(L);
   return `<b>${esc(n.name)}</b><br>${pl(L.length, 'instrument')}: ${c.exp} overdue, ${c.d30} due within 30 days<br><span class="m">${coarse ? 'Tap' : 'Click'} to open</span>`;
 }
@@ -454,31 +455,6 @@ if (!GL) ['stage', 'mstage'].forEach(id => $(id).insertAdjacentHTML('beforeend',
 
 /* ---------- 3D site model: Holcim capture and liquefaction, Fujairah injection ---------- */
 const mstage = $('mstage'), mlay = $('mlay'), mtip = $('mtip');
-const FX = 66;
-const GEO = {
-  'C|Flue Gas Pre-Treatment': { shape: 'skid', x: -22.5, z: -4, w: 5, h: 3, d: 4 },
-  'C|Treated Flue Gas': { shape: 'stack', x: -23.5, z: 4, r: 0.7, h: 12 },
-  'C|CO2 Absorber Section-1': { shape: 'column', x: -16.5, z: -2, r: 1.6, h: 14, y0: 1, y1: 6.5, tx: -1.2 },
-  'C|CO2 Absorber Section-2': { shape: 'none', x: -16.5, z: -2, r: 1.6, h: 14, y0: 8, y1: 11.5, tx: 1.2 },
-  'C|Wash Water Section': { shape: 'hdrum', x: -16.5, z: 5.2, r: 0.8, len: 4.4, el: 1 },
-  'C|Co2 Stripper': { shape: 'column', x: -9.5, z: -3, r: 1.2, h: 12 },
-  'C|Co2 Stripper Overheads': { shape: 'vdrum', x: -9.5, z: 3.6, r: 0.8, h: 3.2 },
-  'C|Active Carbon Filter': { shape: 'vdrum', x: -4, z: -5.5, r: 0.9, h: 4 },
-  'C|Lean Amine Tank': { shape: 'tank', x: -4, z: 1.5, r: 1.8, h: 3.4 },
-  'C|Container - 1': { shape: 'container', x: -20, z: 8, w: 6, h: 2.6, d: 2.4 },
-  'C|Container - 2': { shape: 'container', x: -11.5, z: 8, w: 6, h: 2.6, d: 2.4 },
-  'C|': { shape: 'tray', x: -14, z: 14.5, w: 13, d: 3.6 },
-  'L|Gas Washer': { shape: 'column', x: 7.5, z: -5, r: 0.9, h: 8 },
-  'L|CO2 Balloon': { shape: 'dome', x: 7.5, z: 4.5, r: 2.2 },
-  'L|CO2 Compressor': { shape: 'compressor', x: 13.5, z: -5, w: 4.6, h: 2.4, d: 3 },
-  'L|ACF Dryer': { shape: 'twin', x: 13.5, z: 2, r: 0.6, h: 4.5 },
-  'L|CO2 Condenser': { shape: 'hdrum', x: 19.5, z: -5.5, r: 0.6, len: 4, el: 2 },
-  'L|CO2 Reboiler': { shape: 'hdrum', x: 19.5, z: -1, r: 0.55, len: 3.4, el: 1.2 },
-  'L|Evaporator': { shape: 'evap', x: 19.5, z: 4, w: 3, h: 2, d: 2 },
-  'L|Storage Tank': { shape: 'bullet', x: 24.5, z: 1, r: 1.4, len: 9, el: 1.6 }
-};
-const PAD = { C: { x: -14, z: 3.5, w: 27, d: 26 }, L: { x: 15.5, z: 0, w: 23, d: 19 }, F: { x: FX, z: 5, w: 28, d: 22 } };
-const reach = a => a.shape === 'hdrum' ? a.len / 2 + 1 : a.shape === 'bullet' ? a.len / 2 + 1 : a.shape === 'twin' ? 2.4 : a.shape === 'tray' ? Math.max(a.w, a.d) / 2 + 0.6 : a.r ? a.r + 1.3 : Math.max(a.w, a.d) / 2 + 1.2;
 let M3 = null, mOn = true;
 const PIN = {};
 /* instruments: full type model within NEAR of the camera, status dot beyond; MS scales a 1.3-unit model to about a pin */
@@ -517,7 +493,6 @@ const INFO = {
     method: 'Pressure applied to the high side with the low side vented, at five points.' },
 };
 const MS = 0.75, NEAR = 40, MST = { exp: 'over', d30: 'due', ok: 'ok' };
-const MM = (hex, o) => new THREE.MeshStandardMaterial(Object.assign({ color: hex, roughness: 0.68, metalness: 0.12 }, o || {}));
 function initModel() {
   if (InstrumentModels) Object.assign(InstrumentModels.STATUS, { ok: LST.ok, due: LST.d30, over: LST.exp });
   const r = linear(new THREE.WebGLRenderer({ canvas: $('mcv'), antialias: true, alpha: true }));
@@ -544,77 +519,14 @@ function initModel() {
 }
 function buildSite() {
   const sc = M3.sc, V = (x, y, z) => new THREE.Vector3(x, y, z);
-  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), new THREE.ShadowMaterial({ color: 0x0d1802, opacity: 0.14 }));
-  shadow.rotation.x = -Math.PI / 2; shadow.position.y = -0.2; shadow.receiveShadow = true; sc.add(shadow);
-  const grid = new THREE.GridHelper(300, 150, 0xbeb290, 0xd4c6ab);
-  grid.position.set(25, -0.19, 0); grid.material.transparent = true; grid.material.opacity = 0.5; sc.add(grid);
-  const cyl = (a, b, h, s) => new THREE.CylinderGeometry(a, b, h, s || 28);
-  const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
-  const cap = rr => new THREE.SphereGeometry(rr, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2);
-  let g = null, m = null;
-  const group = key => { g = new THREE.Group(); g.userData.key = key; m = { S: MM(0xffffff, { metalness: 0.22, roughness: 0.5 }), D: MM(0x989077), B: MM(0x8d8465), Cn: MM(0x8b9c44), Cd: MM(0x6f7f35), W: MM(0xffffff, { roughness: 0.85, metalness: 0 }) }; g.userData.mats = Object.values(m); sc.add(g); M3.groups[key] = g; return g; };
-  const add3 = (geo, mat, x, y, z, rx, ry, rz) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.rotation.set(rx || 0, ry || 0, rz || 0); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
-  const B = {
-    column(a) { add3(cyl(a.r * 1.08, a.r * 1.12, 0.7), m.D, a.x, 0.35, a.z); add3(cyl(a.r, a.r, a.h), m.S, a.x, a.h / 2, a.z); add3(cap(a.r), m.S, a.x, a.h, a.z); for (let y = 3; y < a.h - 1; y += 3.5) add3(new THREE.TorusGeometry(a.r + 0.35, 0.05, 6, 40), m.D, a.x, y, a.z, Math.PI / 2); },
-    stack(a) { add3(cyl(a.r * 0.8, a.r, a.h, 20), m.D, a.x, a.h / 2, a.z); [a.h - 1, a.h - 2.4].forEach(y => add3(cyl(a.r * 0.84, a.r * 0.86, 0.6, 20), m.B, a.x, y, a.z)); },
-    vdrum(a) { const e = 0.8; [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(p => add3(cyl(0.07, 0.07, e, 6), m.D, a.x + p[0] * a.r * 0.6, e / 2, a.z + p[1] * a.r * 0.6)); add3(cyl(a.r, a.r, a.h), m.S, a.x, e + a.h / 2, a.z); add3(cap(a.r), m.S, a.x, e + a.h, a.z); add3(cap(a.r), m.S, a.x, e, a.z, Math.PI); },
-    tank(a) { add3(cyl(a.r, a.r, a.h, 40), m.S, a.x, a.h / 2, a.z); add3(new THREE.ConeGeometry(a.r * 1.03, a.r * 0.35, 40), m.D, a.x, a.h + a.r * 0.175, a.z); },
-    twin(a) { [-0.8, 0.8].forEach(dx => B.vdrum({ x: a.x + dx, z: a.z, r: a.r, h: a.h })); },
-    hdrum(a) { add3(cyl(a.r, a.r, a.len), m.S, a.x, a.el, a.z, 0, 0, Math.PI / 2); const s = new THREE.SphereGeometry(a.r, 24, 12); [-1, 1].forEach(k => { add3(s, m.S, a.x + k * a.len / 2, a.el, a.z).scale.set(0.45, 1, 1); add3(box(0.3, a.el, a.r * 1.4), m.D, a.x + k * a.len * 0.3, a.el / 2, a.z); }); },
-    bullet(a) { add3(cyl(a.r, a.r, a.len, 32), m.S, a.x, a.el, a.z, Math.PI / 2); const s = new THREE.SphereGeometry(a.r, 28, 14); [-1, 1].forEach(k => { add3(s, m.S, a.x, a.el, a.z + k * a.len / 2).scale.set(1, 1, 0.45); add3(box(a.r * 1.4, a.el, 0.4), m.D, a.x, a.el / 2, a.z + k * a.len * 0.32); }); },
-    skid(a) { add3(box(a.w, 0.3, a.d), m.D, a.x, 0.15, a.z); add3(box(a.w * 0.5, a.h, a.d * 0.7), m.S, a.x - a.w * 0.2, a.h / 2 + 0.3, a.z); add3(cyl(0.55, 0.55, a.h * 0.9, 20), m.S, a.x + a.w * 0.28, a.h * 0.45 + 0.3, a.z - a.d * 0.2); add3(cyl(0.45, 0.45, a.w, 20), m.D, a.x, a.h * 0.8, a.z + a.d * 0.32, 0, 0, Math.PI / 2); },
-    compressor(a) { add3(box(a.w, 0.35, a.d), m.D, a.x, 0.175, a.z); add3(cyl(0.75, 0.75, a.w * 0.45, 24), m.S, a.x - a.w * 0.2, 1.1, a.z - 0.3, 0, 0, Math.PI / 2); add3(box(a.w * 0.32, 1.3, 1.2), m.Cn, a.x + a.w * 0.26, 1, a.z - 0.3); add3(box(a.w * 0.8, 0.7, 0.8), m.S, a.x, a.h - 0.3, a.z + a.d * 0.3); },
-    container(a) { add3(box(a.w, a.h, a.d), m.Cn, a.x, a.h / 2, a.z); for (let i = -2; i <= 2; i++) add3(box(0.06, a.h * 0.9, a.d + 0.04), m.Cd, a.x + i * a.w / 5.5, a.h / 2, a.z); add3(box(0.08, a.h * 0.95, a.d * 0.95), m.Cd, a.x + a.w / 2, a.h / 2, a.z); },
-    evap(a) { add3(box(a.w, a.h, a.d), m.S, a.x, a.h / 2, a.z); for (let i = 0; i < 6; i++) add3(box(a.w * 0.92, 0.04, a.d + 0.1), m.D, a.x, 0.35 + i * (a.h - 0.5) / 5, a.z); },
-    dome(a) { add3(cyl(a.r, a.r, 0.4, 40), m.D, a.x, 0.2, a.z); add3(new THREE.SphereGeometry(a.r, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2), m.W, a.x, 0.4, a.z); },
-    tray(a) { const w = a.w / 2, d = a.d / 2; const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([[-w, -d], [w, -d], [w, d], [-w, d], [-w, -d]].map(p => V(p[0], 0, p[1]))), new THREE.LineDashedMaterial({ color: 0x989077, dashSize: 0.5, gapSize: 0.35 })); l.computeLineDistances(); l.position.set(a.x, 0.03, a.z); g.add(l); const hitp = add3(new THREE.PlaneGeometry(a.w, a.d), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }), a.x, 0.04, a.z, -Math.PI / 2); hitp.castShadow = false; },
-    wellhead(x, z) { add3(box(1.8, 0.25, 1.8), m.D, x, 0.12, z); add3(cyl(0.34, 0.34, 1.6, 18), m.S, x, 1.0, z); add3(cyl(0.17, 0.17, 1.7, 12), m.D, x, 1.45, z, 0, 0, Math.PI / 2); add3(cyl(0.26, 0.26, 0.6, 16), m.S, x, 2.05, z); add3(cyl(0.38, 0.38, 0.14, 16), m.D, x, 2.42, z); },
-    none() {}
-  };
-  /* pads, one per unit */
-  Object.entries(PAD).filter(([u]) => shows(u)).forEach(([u, p]) => {
-    group('pad|' + u);
-    const pad = add3(box(p.w, 0.2, p.d), MM(u === 'F' ? 0xe6ded4 : 0xd9d0c3, { roughness: 0.95, metalness: 0 }), p.x, -0.1, p.z);
-    pad.castShadow = false; pad.userData.unit = u; g.userData.mats = [pad.material]; M3.pick.push(pad);
-    const edge = new THREE.LineSegments(new THREE.EdgesGeometry(box(p.w, 0.2, p.d)), new THREE.LineBasicMaterial({ color: 0x6f7f35, transparent: true, opacity: 0 }));
-    edge.position.set(p.x, -0.08, p.z); sc.add(edge); M3.rings['unit|' + u] = edge;
-  });
-  /* pipe rack across the capture unit */
-  if (shows('C')) group('rack|C');
-  if (shows('C')) for (let x = -13; x <= 8; x += 3.5) { add3(box(0.25, 4.6, 0.25), m.D, x, 2.3, -9.2); add3(box(0.25, 4.6, 0.25), m.D, x, 2.3, -7.8); add3(box(0.25, 0.25, 1.7), m.D, x, 4.6, -8.5); }
-  if (shows('C')) [-8.9, -8.5, -8.1].forEach((z, i) => add3(cyl(0.13 + i * 0.03, 0.13 + i * 0.03, 22, 10), m.S, -2.5, 4.85, z, 0, 0, Math.PI / 2));
-  /* equipment, one group per area */
-  Object.entries(GEO).filter(([key]) => shows(key[0])).forEach(([key, a]) => {
-    group(key); B[a.shape](a);
-    g.children.forEach(o => { o.userData.area = key; if (o.isMesh) M3.pick.push(o); });
-    const ring = new THREE.Mesh(new THREE.RingGeometry(reach(a), reach(a) + 0.22, 56), new THREE.MeshBasicMaterial({ color: 0x6f7f35, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
-    ring.rotation.x = -Math.PI / 2; ring.position.set(a.x, 0.06, a.z); sc.add(ring); M3.rings[key] = ring;
-  });
-  /* Fujairah injection site: wellheads, CO2 bullets, water tank, pump skid, control room */
-  if (shows('F')) {
-  group('site|F');
-  [-8, 0, 8].forEach(dx => B.wellhead(FX + dx, -1.5));
-  add3(cyl(0.2, 0.2, 18, 12), m.S, FX, 0.55, 1.2, 0, 0, Math.PI / 2);
-  [-8, 0, 8].forEach(dx => add3(cyl(0.12, 0.12, 2.7, 10), m.S, FX + dx, 0.55, -0.15, Math.PI / 2));
-  add3(cyl(0.2, 0.2, 9, 12), m.S, FX + 6, 0.55, 5.7, Math.PI / 2);
-  B.bullet({ x: FX - 9, z: 8.5, r: 1.2, len: 7, el: 1.4 });
-  B.bullet({ x: FX - 5.4, z: 8.5, r: 1.2, len: 7, el: 1.4 });
-  B.tank({ x: FX + 6, z: 9, r: 2.2, h: 4.2 });
-  B.skid({ x: FX + 6, z: 13.5, w: 4, h: 1.8, d: 2.6 });
-  B.container({ x: FX - 7, z: 14, w: 6, h: 2.6, d: 2.4 });
-  g.children.forEach(o => { o.userData.unit = 'F'; if (o.isMesh) M3.pick.push(o); });
-  }
-  /* CO2 transport between the sites, when both are shown */
-  if (shows('C') && shows('F')) {
-  const route = new THREE.Line(new THREE.BufferGeometry().setFromPoints(new THREE.CatmullRomCurve3([V(29.5, 0.05, 1), V(40, 0.05, -6), V(51, 0.05, 8), V(FX - 13.5, 0.05, 6)]).getPoints(60)), new THREE.LineDashedMaterial({ color: 0x989077, dashSize: 0.9, gapSize: 0.7 }));
-  route.computeLineDistances(); sc.add(route);
-  }
-  /* instruments: one per register row, placed round its equipment, drawn as its type up close */
+  const P = buildPlant(sc, shows);
+  Object.assign(M3.groups, P.groups); Object.assign(M3.rings, P.rings); M3.pick.push(...P.pick);
+  /* instruments: one per register row, at its pin or placed round its equipment, drawn as its type up close */
   const pinGeo = new THREE.SphereGeometry(0.32, 18, 14);
   const lbl3 = (html, p, cls, pri, when) => { const el = document.createElement('div'); el.className = 'ml ' + (cls || ''); el.innerHTML = html; mlay.appendChild(el); const l = { el, p, pri, when, w: 0, h: 0 }; M3.labels.push(l); return l; };
   Object.entries(GEO).forEach(([key, a]) => {
     const node = BY[key]; if (!node) return;
-    const insts = node.children, pos = spots(a, insts.length);
+    const insts = node.children, pos = place(key, insts.map(n => n.r));
     insts.forEach((n, i) => {
       const pm = new THREE.MeshBasicMaterial({ color: 0x9ead69, transparent: true, opacity: 1 });
       const pin = new THREE.LOD(); pin.position.copy(pos[i]); pin.userData.r = n.r; pin.userData.key = key; sc.add(pin);
@@ -638,33 +550,17 @@ function buildSite() {
   });
   if (shows('C')) {
     lbl3('Holcim<span>capture and liquefaction</span>', V(0, 0, -12.5), 'site', 90, () => focus.kind === 'root');
-    lbl3('Carbon capture', V(-14, 0, 17.6), 'unit', 80, () => focus.kind === 'root' || focus === BY.C);
-    lbl3('Liquefaction', V(15.5, 0, 10.6), 'unit', 80, () => focus.kind === 'root' || focus === BY.L);
+    lbl3('Carbon capture', V(PAD.C.x, 0, PAD.C.z + PAD.C.d / 2 + 1.1), 'unit', 80, () => focus.kind === 'root' || focus === BY.C);
+    lbl3('Liquefaction', V(PAD.L.x, 0, PAD.L.z + PAD.L.d / 2 + 1.1), 'unit', 80, () => focus.kind === 'root' || focus === BY.L);
   }
   if (shows('F')) {
-    lbl3('Fujairah<span>CO₂ injection</span>', V(FX - 4, 0, -7), 'site', 90, () => focus.kind === 'root');
-    lbl3('Register not loaded yet', V(FX - 2, 0.2, 18), 'note', 70, () => focus.kind === 'root');
+    lbl3('Fujairah<span>CO₂ injection</span>', V(PAD.F.x - 4, 0, -7), 'site', 90, () => focus.kind === 'root');
+    if (!leaves(BY.F).length) lbl3('No instruments yet', V(PAD.F.x - 2, 0.2, 18), 'note', 70, () => focus.kind === 'root');
   }
   if (shows('C') && shows('F')) lbl3('Liquid CO₂ transport', V(43, 0, 1), 'note', 30, () => focus.kind === 'root');
   M3.selRing = makeBubble();
   M3.selRing.visible = false; sc.add(M3.selRing);
   M3.solid = []; Object.entries(M3.groups).forEach(([k, gr]) => { if (k.startsWith('pad|')) return; gr.traverse(o => { if (o.isMesh && o.material.opacity > 0) { o.userData.gkey = k; M3.solid.push(o); } }); });
-}
-function spots(a, n) {
-  const out = [];
-  const p = a.shape === 'stack' ? { m: 'r', r: a.r, y0: 2, y1: a.h - 1 } : a.shape === 'vdrum' ? { m: 'r', r: a.r, y0: 1, y1: a.h + 0.6 } : a.shape === 'tank' ? { m: 'r', r: a.r, y0: 0.6, y1: a.h - 0.3 } : a.shape === 'twin' ? { m: 'r', r: 1.5, y0: 1, y1: a.h } : (a.shape === 'column' || a.shape === 'none') ? { m: 'r', r: a.r, y0: a.y0 != null ? a.y0 : 1, y1: a.y1 != null ? a.y1 : a.h - 1 } : a.shape === 'dome' ? { m: 'd' } : a.shape === 'tray' ? { m: 'g' } : a.shape === 'hdrum' ? { m: 'b', hw: a.len / 2 + 0.3, hd: a.r, y0: a.el - a.r + 0.3, y1: a.el + a.r } : a.shape === 'bullet' ? { m: 'b', hw: a.r, hd: a.len / 2 + 0.4, y0: a.el - a.r + 0.4, y1: a.el + a.r } : { m: 'b', hw: a.w / 2, hd: a.d / 2, y0: 0.6, y1: a.h };
-  for (let i = 0; i < n; i++) {
-    const f = n > 1 ? i / (n - 1) : 0.5, t = i * 2.39996 + 0.6;
-    if (p.m === 'r') out.push(new THREE.Vector3(a.x + Math.cos(t) * (p.r + 0.5), p.y0 + f * (p.y1 - p.y0), a.z + Math.sin(t) * (p.r + 0.5)));
-    else if (p.m === 'd') { const y = 0.9 + f * a.r * 0.75, rr = Math.sqrt(Math.max(0, a.r * a.r - (y - 0.4) * (y - 0.4))) + 0.45; out.push(new THREE.Vector3(a.x + Math.cos(t) * rr, y, a.z + Math.sin(t) * rr)); }
-    else if (p.m === 'g') out.push(new THREE.Vector3(a.x - 3 * 1.7 + (i % 7) * 1.7, 0.45, a.z - 0.8 + Math.floor(i / 7) * 1.6));
-    else {
-      const P = 4 * (p.hw + p.hd), o = 0.45; let s = ((i + 0.5) / n) * P, x, z;
-      if (s < 2 * p.hw) { x = -p.hw + s; z = -p.hd - o; } else if ((s -= 2 * p.hw) < 2 * p.hd) { x = p.hw + o; z = -p.hd + s; } else if ((s -= 2 * p.hd) < 2 * p.hw) { x = p.hw - s; z = p.hd + o; } else { s -= 2 * p.hw; x = -p.hw - o; z = p.hd - s; }
-      out.push(new THREE.Vector3(a.x + x, p.y0 + ((i * 0.618) % 1) * (p.y1 - p.y0), a.z + z));
-    }
-  }
-  return out;
 }
 function recolorPins() { M3.pins.forEach(p => { const s = stOf(dTo(p.userData.r)); p.userData.st = s; p.userData.far.material.color.setHex(LST[s]); if (p.userData.near) p.userData.near.userData.setStatus(MST[s]); }); modelLooks(); }
 /* a clear view of one instrument: look at its front from outside its equipment; if equipment is in the way, try other
@@ -705,7 +601,7 @@ function inspShow() {
   if (!sel || !M3) { box.hidden = true; box.classList.remove('min'); if (M3) M3.voT = { x: 0, y: 0 }; return; }
   const r = sel.r, d = dTo(r), s = stOf(d), info = INFO[r.type] || {};
   $('ihead').innerHTML = `<span class="tag">${esc(r.tag)}</span><span class="ist" style="--f:${ST[s].fill};--i:${ST[s].ink}">${ST[s].l}</span>`;
-  $('ibody').innerHTML = `<b>${esc(info.name || r.type)}</b><p>${esc(info.what || r.desc || '')}</p><dl><dt>Due</dt><dd>${fmt(r.d0)}, ${dayTxt(d)}</dd><dt>Make</dt><dd>${esc(r.make || 'not recorded')}</dd><dt>Range</dt><dd>${esc([r.range, r.units].filter(Boolean).join(' ') || 'not recorded')}</dd><dt>Where</dt><dd>${esc(sel.parent.name)}</dd></dl><button type="button" class="imore" id="imore">Open its record</button>`;
+  $('ibody').innerHTML = `<b>${esc(info.name || r.type)}</b><p>${esc(info.what || r.desc || '')}</p><dl><dt>Due</dt><dd>${dueOn(r)}${r.nodate ? '' : ', ' + dayTxt(d)}</dd><dt>Make</dt><dd>${esc(r.make || 'not recorded')}</dd><dt>Range</dt><dd>${esc([r.range, r.units].filter(Boolean).join(' ') || 'not recorded')}</dd><dt>Where</dt><dd>${esc(sel.parent.name)}</dd></dl><button type="button" class="imore" id="imore">Open its record</button>`;
   box.hidden = false;
   $('icv').hidden = !IV.r;
   if (IV.r) {
@@ -819,7 +715,7 @@ function modelLooks() {
   const areaK = focus.kind === 'area' ? focus.id : null;
   const twin = { 'C|CO2 Absorber Section-2': 'C|CO2 Absorber Section-1' };
   Object.entries(M3.groups).forEach(([k, g]) => {
-    const u = k.includes('|') ? k.split('|')[k.startsWith('pad|') || k.startsWith('rack|') || k.startsWith('site|') ? 1 : 0] : null;
+    const u = unitOfGroup(k);
     let mode = 'n';
     if (unit && u !== unit) mode = 'dim';
     else if (areaK && !k.startsWith('pad|')) mode = (k === areaK || twin[areaK] === k) ? 'hi' : 'soft';
@@ -922,20 +818,19 @@ function mhit(e) {
   const h = MRC.intersectObjects(M3.pick, false)[0];
   if (!h) return null;
   const o = h.object;
-  if (o.userData.area) return { area: o.userData.area };
-  if (o.userData.unit) return { unit: o.userData.unit };
-  return null;
+  return o.userData.unit ? { area: o.userData.area, unit: o.userData.unit } : null;
 }
-const nodeOfHit = h => !h ? null : h.pin ? BY['i' + h.pin.userData.r.no] : h.area ? BY[h.area] : h.unit && h.unit !== 'F' ? BY[h.unit] : null;
+// equipment with no instruments on the register stands for its unit
+const nodeOfHit = h => !h ? null : h.pin ? BY['i' + h.pin.userData.r.no] : BY[h.area] || BY[h.unit] || null;
 function mtipHTML(h) {
-  if (h.unit === 'F') return `<b>Fujairah: CO₂ injection</b><br><span class="m">Wellheads, CO₂ storage and water tank. Register not loaded yet.</span>`;
   const n = nodeOfHit(h); if (!n) return '';
-  if (n.kind === 'inst') { const r = n.r, d = dTo(r); return `<b class="tag">${esc(r.tag)}</b> <span class="m">${esc(r.type)}</span><br>${esc(n.parent.name)}<br>Due ${fmt(r.d0)}: ${dayTxt(d)}<br><span class="m">${coarse ? 'Tap' : 'Click'} to select</span>`; }
+  if (!leaves(n).length) return `<b>${esc(n.name)}</b><br><span class="m">${h.area ? esc(AN[h.area] || '') + ': n' : 'N'}o instruments on the register yet. Add one on the register page.</span>`;
+  if (n.kind === 'inst') { const r = n.r, d = dTo(r); return `<b class="tag">${esc(r.tag)}</b> <span class="m">${esc(r.type)}</span><br>${esc(n.parent.name)}<br>Due ${dueOn(r)}${r.nodate ? '' : ': ' + dayTxt(d)}<br><span class="m">${coarse ? 'Tap' : 'Click'} to select</span>`; }
   const L = leaves(n), c = cnt(L);
   return `<b>${esc(n.name)}</b><br>${pl(L.length, 'instrument')}: ${c.exp} overdue, ${c.d30} due within 30 days<br><span class="m">${coarse ? 'Tap' : 'Click'} to fly in</span>`;
 }
 function mact(h) {
-  const n = nodeOfHit(h); if (!n) return;
+  const n = nodeOfHit(h); if (!n || !leaves(n).length) return;
   if (n.kind === 'inst') { if (focus !== n.parent) go(n.parent); sel = sel === n ? null : n; panel(); modelFocus(); return; }
   if (n !== focus) go(n);
 }
@@ -980,10 +875,10 @@ const cbar = c => `<span class="cbar" aria-hidden="true">${SK.filter(k => c[k]).
 function rowFor(n) {
   if (n.kind === 'inst') {
     const r = n.r, d = dTo(r), s = stOf(d);
-    return `<button type="button" class="row${n === sel ? ' on' : ''}" data-id="${esc(n.id)}"><span class="nm"><span class="tag">${esc(r.tag)}</span><small>${esc(r.type)}</small></span><span class="v"><span class="st"><i class="sw" style="--c:${ST[s].css}"></i>${d < 0 ? `<b>${-d} d</b>&nbsp;overdue` : `due ${fmtS(r.d0)}`}</span></span></button>`;
+    return `<button type="button" class="row${n === sel ? ' on' : ''}" data-id="${esc(n.id)}"><span class="nm"><span class="tag">${esc(r.tag)}</span><small>${esc(r.type)}</small></span><span class="v"><span class="st"><i class="sw" style="--c:${ST[s].css}"></i>${d < 0 ? `<b>${-d} d</b>&nbsp;overdue` : r.nodate ? 'no calibration yet' : `due ${fmtS(r.d0)}`}</span></span></button>`;
   }
   const L = leaves(n), c = cnt(L);
-  if (!L.length) return `<button type="button" class="row" disabled><span class="nm">${esc(n.name)}<small>Register not loaded yet</small></span><span class="v"></span></button>`;
+  if (!L.length) return `<button type="button" class="row" disabled><span class="nm">${esc(n.name)}<small>No instruments yet</small></span><span class="v"></span></button>`;
   return `<button type="button" class="row" data-id="${esc(n.id)}"><span class="nm">${esc(n.name)}</span><span class="v">${c.exp ? `<b>${c.exp}</b> overdue of ${L.length}` : c.d30 ? `<b>${c.d30}</b> due within 30 days` : `${L.length} in date`}</span>${cbar(c)}</button>`;
 }
 function typeNotes(r) {
@@ -998,7 +893,7 @@ function panel() {
   h += `<div class="chips">${SK.map(k => `<div class="chip" style="--f:${ST[k].fill};--i:${ST[k].ink}"><div class="k">${ST[k].l}</div><div class="v">${c[k]}</div></div>`).join('')}</div></div><div class="pbody${sel ? ' withcard' : ''}">`;
   if (sel) {
     const r = sel.r, d = dTo(r);
-    h += `<div class="card"><div class="tag">${esc(r.tag)}</div><div>${esc(r.desc || r.type)}</div><dl><dt>Type</dt><dd>${esc(r.type)}</dd><dt>Make</dt><dd>${esc(r.make || 'not recorded')}</dd><dt>Range</dt><dd>${esc([r.range, r.units].filter(Boolean).join(' ') || 'not recorded')}</dd><dt>Interval</dt><dd>${esc(CL[r.c].name)}, every ${pl(months(r), 'month')}</dd><dt>Calibrated</dt><dd>${fmt(parse(r.cal))}</dd><dt>Due</dt><dd>${fmt(r.d0)}, ${dayTxt(d)}</dd></dl>${typeNotes(r)}${(r.fl || []).map(f => `<p class="fl">Check: ${esc(f)}</p>`).join('')}</div>`;
+    h += `<div class="card"><div class="tag">${esc(r.tag)}</div><div>${esc(r.desc || r.type)}</div><dl><dt>Type</dt><dd>${esc(r.type)}</dd><dt>Make</dt><dd>${esc(r.make || 'not recorded')}</dd><dt>Range</dt><dd>${esc([r.range, r.units].filter(Boolean).join(' ') || 'not recorded')}</dd><dt>Interval</dt><dd>${esc(CL[r.c].name)}, every ${pl(months(r), 'month')}</dd><dt>Calibrated</dt><dd>${calOn(r)}</dd><dt>Due</dt><dd>${dueOn(r)}${r.nodate ? '' : ', ' + dayTxt(d)}</dd></dl>${typeNotes(r)}${(r.fl || []).map(f => `<p class="fl">Check: ${esc(f)}</p>`).join('')}</div>`;
   }
   const what = focus.kind === 'root' ? 'Units' : focus.kind === 'unit' ? 'Areas' : 'Instruments';
   const how = focus.kind === 'area' ? 'by due date' : 'most overdue first';

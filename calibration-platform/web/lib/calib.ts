@@ -1,4 +1,5 @@
 /** Shapes the API returns, and pure helpers for dates, status and permissions. Safe in server and client code. */
+import { areaLabel } from "./layout";
 
 export type Role = "viewer" | "technician" | "quality" | "manager";
 export const ROLE_LABEL: Record<Role, string> = { viewer: "Viewer", technician: "Technician", quality: "Quality engineer", manager: "Manager" };
@@ -96,6 +97,10 @@ export interface Instrument {
   interval_months: number;
   last_calibrated: string | null;
   due_on: string | null;
+  /** where it is pinned on the plant model, metres in the site frame; null: placed round its area automatically */
+  pos_x: number | null;
+  pos_y: number | null;
+  pos_z: number | null;
   row_version: number;
   current_certificate_id: string | null;
   current_certificate_version: number | null;
@@ -255,20 +260,18 @@ export const displayName = (me: Me) => me.name || me.email?.split("@")[0] || "Si
 const has = (me: Me, ...roles: Role[]) => roles.some((r) => me.roles.includes(r));
 export const can = {
   fieldWork: (me: Me, site: string) => me.sites.includes(site) && has(me, "technician", "quality"),
+  addInstrument: (me: Me, site: string) => me.sites.includes(site) && has(me, "technician", "quality"),
   changeInterval: (me: Me, site: string) => me.sites.includes(site) && has(me, "quality"),
   setAuditDate: (me: Me, site: string) => me.sites.includes(site) && has(me, "quality", "manager"),
   decide: (me: Me, site: string, uploadedBy: string) => me.sites.includes(site) && has(me, "quality") && uploadedBy !== me.sub,
   review: (me: Me, site: string, recordedBy: string) => me.sites.includes(site) && has(me, "quality") && recordedBy !== me.sub,
 };
 
-/* ---------- area names, as the plant team says them ---------- */
-const AREA: Record<string, string> = {
-  "Flue Gas Pre-Treatment": "Flue gas pre-treatment", "Treated Flue Gas": "Treated flue gas", "CO2 Absorber Section-1": "Absorber section 1",
-  "CO2 Absorber Section-2": "Absorber section 2", "Wash Water Section": "Wash water", "Co2 Stripper": "CO₂ stripper",
-  "Co2 Stripper Overheads": "Stripper overheads", "Active Carbon Filter": "Active carbon filter", "Lean Amine Tank": "Lean amine tank",
-  "Container - 1": "Container 1", "Container - 2": "Container 2", "Gas Washer": "Gas washer", "CO2 Balloon": "CO₂ balloon",
-  "CO2 Compressor": "CO₂ compressor", "ACF Dryer": "ACF dryer", "CO2 Condenser": "CO₂ condenser", "CO2 Reboiler": "CO₂ reboiler",
-  "Evaporator": "Evaporator", "Storage Tank": "Storage tank",
-};
-export const areaName = (area: string | null | undefined) => (area ? AREA[area] ?? area : "Area not assigned");
+/* ---------- area names, as the plant team says them: lib/layout.ts ---------- */
+export const areaName = areaLabel;
 export const unitCode = (unit: string) => (/liquef/i.test(unit) ? "L" : /inject/i.test(unit) ? "F" : "C");
+/** Where an instrument is pinned on its site's plant model; null when the model places it round its area. */
+export const posOf = (i: Pick<Instrument, "pos_x" | "pos_y" | "pos_z">): [number, number, number] | null =>
+  i.pos_x === null || i.pos_x === undefined ? null : [i.pos_x, i.pos_y ?? 0, i.pos_z ?? 0];
+/** The register as the location picker draws it. */
+export const placedOf = (i: Instrument) => ({ id: i.id, tag: i.tag, site: i.site_id, unit: unitCode(i.unit), area: i.area, pos: posOf(i) });
