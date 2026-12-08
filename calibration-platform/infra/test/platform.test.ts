@@ -68,7 +68,7 @@ describe("dev environment", () => {
   it("validates Cedar policies strictly in Verified Permissions", () => {
     const api = stack("api");
     api.hasResourceProperties("AWS::VerifiedPermissions::PolicyStore", { ValidationSettings: { Mode: "STRICT" } });
-    assert.equal(Object.keys(api.findResources("AWS::VerifiedPermissions::Policy")).length, 10);
+    assert.equal(Object.keys(api.findResources("AWS::VerifiedPermissions::Policy")).length, 11);
   });
 
   it("lets the API call only Haiku 4.5 through the EU profile, for Ask, until Opus 5.5 is granted", () => {
