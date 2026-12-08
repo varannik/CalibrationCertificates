@@ -4,7 +4,8 @@ import type { Db } from "./db";
 import { badRequest, HttpError } from "./http";
 import { logger } from "./logger";
 
-// Bedrock runtime in London: Claude Opus 5.5 called by its bare ID is processed in-region (ADR 0001)
+// Bedrock runtime in London: the configured model (ADR 0001). Claude Opus 5.5 by its bare ID is processed in-region;
+// dev uses Haiku 4.5 through the EU profile until the account is entitled to Opus 5.5
 const client = new AnthropicBedrock({ awsRegion: process.env.BEDROCK_REGION ?? "eu-west-2" });
 const MODEL = process.env.BEDROCK_MODEL_ID ?? "anthropic.claude-opus-5-5";
 const MAX_ROUNDS = 4; // tool calls per question; each reads the register once

@@ -11,7 +11,7 @@
   "vaultRetentionDays": 3650,
   "logRetentionDays": 365,
   "monthlyBudgetUsd": 1200,
-  "bedrock": { "modelId": "anthropic.claude-opus-5-5", "voiceId": "Amy" },
+  "bedrock": { "modelId": "anthropic.claude-opus-5-5", "effort": "medium", "voiceId": "Amy" },
   "accountLevel": { "cloudTrail": false, "securityHub": false, "accessAnalyzer": false, "bedrockInvocationLogging": false },
   "malwareScan": true
 }

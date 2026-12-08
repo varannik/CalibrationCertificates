@@ -466,7 +466,7 @@ const routes: [string, RegExp, Handler][] = [
     return json(200, out);
   }],
 
-  // Ask the advisor: Claude Opus 5.5 in London with three read-only tools over this site's register
+  // Ask the advisor: the configured Claude model on Bedrock with three read-only tools over this site's register
   ["POST", /^\/v1\/sites\/(?<site>[a-z0-9-]+)\/ask$/, async ({ who, params, body }) => {
     const site = params.site;
     const turns = readTurns(body().messages);

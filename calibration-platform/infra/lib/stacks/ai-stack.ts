@@ -2,6 +2,7 @@ import { Duration, Stack, StackProps } from "aws-cdk-lib";
 import * as bedrock from "aws-cdk-lib/aws-bedrock";
 import * as iam from "aws-cdk-lib/aws-iam";
 import { Construct } from "constructs";
+import { invokeArns } from "../bedrock";
 import { prefix, type EnvConfig } from "../config";
 import { AppFunction } from "../constructs/app-function";
 import { nag } from "../nag";
@@ -58,6 +59,7 @@ export class AiStack extends Stack {
       BEDROCK_REGION: this.region,
       BEDROCK_MODEL_ID: cfg.bedrock.modelId,
       BEDROCK_FALLBACK_MODEL_ID: cfg.bedrock.fallbackModelId ?? "",
+      BEDROCK_EFFORT: cfg.bedrock.effort ?? "",
       GUARDRAIL_ID: guardrail.attrGuardrailId,
       GUARDRAIL_VERSION: guardrailVersion.attrVersion,
     };
@@ -80,16 +82,9 @@ export class AiStack extends Stack {
       environment: { ...aiEnv, OPS_BUCKET: data.ops.bucketName, POLLY_VOICE: cfg.bedrock.voiceId },
     });
 
-    // In-region model by its bare ID; an EU inference profile only if one is configured as the fallback
-    const modelArns = [`arn:${this.partition}:bedrock:${this.region}::foundation-model/${cfg.bedrock.modelId}`];
-    const fallback = cfg.bedrock.fallbackModelId;
-    if (fallback) {
-      const base = fallback.replace(/^eu\./, "");
-      modelArns.push(
-        `arn:${this.partition}:bedrock:${this.region}:${this.account}:inference-profile/${fallback}`,
-        `arn:${this.partition}:bedrock:eu-*::foundation-model/${base}`,
-      );
-    }
+    // The configured model, and the fallback only if one is configured (ADR 0001)
+    const modelArns = invokeArns(this, cfg.bedrock.modelId);
+    if (cfg.bedrock.fallbackModelId) modelArns.push(...invokeArns(this, cfg.bedrock.fallbackModelId));
     for (const fn of [this.planner, this.briefing]) {
       data.grantApp(fn);
       fn.addToRolePolicy(new iam.PolicyStatement({ actions: ["bedrock:InvokeModel"], resources: modelArns }));

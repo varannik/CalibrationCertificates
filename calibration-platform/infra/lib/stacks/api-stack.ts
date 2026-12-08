@@ -8,6 +8,7 @@ import * as avp from "aws-cdk-lib/aws-verifiedpermissions";
 import { Construct } from "constructs";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
+import { invokeArns } from "../bedrock";
 import { ROOT, prefix, type EnvConfig } from "../config";
 import { AppFunction } from "../constructs/app-function";
 import { publishValue } from "../constructs/published-value";
@@ -80,13 +81,13 @@ export class ApiStack extends Stack {
     data.vault.grantPut(this.router, `${CERT_PREFIX}*`);
     data.vault.grantRead(this.router, `${CERT_PREFIX}*`);
     data.ops.grantRead(this.router, "briefings/*");
-    // Ask: the in-region model by its bare ID only (ADR 0001); the tools read the register through the router's own grants
+    // Ask: only the configured model (ADR 0001); the tools read the register through the router's own grants
     this.router.addToRolePolicy(new iam.PolicyStatement({
       actions: ["bedrock:InvokeModel"],
-      resources: [`arn:${this.partition}:bedrock:${this.region}::foundation-model/${cfg.bedrock.modelId}`],
+      resources: invokeArns(this, cfg.bedrock.modelId),
     }));
     nag.lambdaBasicRole(this.router);
-    nag.grantWildcards(this.router, "Object-key wildcards are limited to the certificate and briefing prefixes; KMS data-key actions and X-Ray come from CDK grants");
+    nag.grantWildcards(this.router, "Object-key wildcards are limited to the certificate and briefing prefixes; an inference profile's regions are a wildcard; KMS data-key actions and X-Ray come from CDK grants");
 
     // ---------------- HTTP API ----------------
     this.api = new apigwv2.HttpApi(this, "Api", {

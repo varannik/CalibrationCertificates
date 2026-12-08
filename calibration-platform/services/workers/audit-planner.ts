@@ -5,10 +5,12 @@ import { logger } from "../shared/logger";
 import { computeFacts, loadAuditDate, loadInstrumentFacts, saveRecommendation, type Facts } from "../shared/planner";
 import { allSites, todayInDubai } from "../shared/sites";
 
-// Bedrock runtime in London: Claude Opus 5.5 called by its bare ID is processed in-region
+// Bedrock runtime in London: the configured model (ADR 0001). Claude Opus 5.5 by its bare ID is processed in-region
 const client = new AnthropicBedrock({ awsRegion: process.env.BEDROCK_REGION ?? "eu-west-2" });
 const MODEL = process.env.BEDROCK_MODEL_ID ?? "anthropic.claude-opus-5-5";
 const FALLBACK = process.env.BEDROCK_FALLBACK_MODEL_ID || undefined; // e.g. "eu.anthropic.claude-sonnet-5-5", only if EU processing is approved
+// Unset for a model that rejects the parameter (Haiku 4.5 on dev)
+const EFFORT = (process.env.BEDROCK_EFFORT || undefined) as "low" | "medium" | "high" | undefined;
 const CAPACITY = Number(process.env.CREW_CAPACITY_PER_WEEK ?? 20);
 
 function plan(model: string, facts: Facts) {
@@ -16,7 +18,7 @@ function plan(model: string, facts: Facts) {
     model,
     max_tokens: 8000,
     output_config: {
-      effort: "medium",
+      ...(EFFORT ? { effort: EFFORT } : {}),
       format: { type: "json_schema", schema: recommendationSchema(facts.candidates.map((c) => c.audit_on)) },
     },
     system: SYSTEM_PROMPT,

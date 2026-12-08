@@ -253,7 +253,7 @@ export async function fixtureApi(p: string, init: RequestInit): Promise<Response
     }
     if (method === "GET" && r.rest === "/recommendation") return json(200, { recommendation: null, briefing: null });
     if (method === "POST" && r.rest === "/ask") {
-      return json(200, { answer: "This is the local sample mode, so Claude is not called. In dev, test and prod the question goes to Claude Opus 5.5 on Bedrock in London, which reads the register through three read-only tools and names its sources. [Sample]", model: "fixtures" });
+      return json(200, { answer: "This is the local sample mode, so Claude is not called. In test and prod the question goes to Claude Opus 5.5 on Bedrock in London (on dev, Claude Haiku 4.5 for now), which reads the register through three read-only tools and names its sources. [Sample]", model: "fixtures" });
     }
   }
   if (method === "GET" && url.pathname === "/v1/export") {

@@ -17,6 +17,15 @@ function synth(env: "dev" | "prod") {
   return { stack };
 }
 
+/** The Resource of every bedrock:InvokeModel statement in a stack's IAM policies. */
+function invokeResources(t: Template): unknown[] {
+  type Policy = { Properties: { PolicyDocument: { Statement: { Action: unknown; Resource: unknown }[] } } };
+  return Object.values(t.findResources("AWS::IAM::Policy"))
+    .flatMap((p) => (p as Policy).Properties.PolicyDocument.Statement)
+    .filter((s) => s.Action === "bedrock:InvokeModel")
+    .map((s) => s.Resource);
+}
+
 describe("dev environment", () => {
   const { stack } = synth("dev");
 
@@ -62,12 +71,19 @@ describe("dev environment", () => {
     assert.equal(Object.keys(api.findResources("AWS::VerifiedPermissions::Policy")).length, 10);
   });
 
-  it("lets the API call only the in-region model, for Ask", () => {
-    const api = stack("api");
-    const statements = Object.values(api.findResources("AWS::IAM::Policy")).flatMap((p) => (p as { Properties: { PolicyDocument: { Statement: { Action: unknown; Resource: unknown }[] } } }).Properties.PolicyDocument.Statement);
-    const bedrock = statements.filter((s) => s.Action === "bedrock:InvokeModel");
-    assert.equal(bedrock.length, 1);
-    assert.match(JSON.stringify(bedrock[0].Resource), /foundation-model\/anthropic\.claude-opus-5-5/);
+  it("lets the API call only Haiku 4.5 through the EU profile, for Ask, until Opus 5.5 is granted", () => {
+    const resources = invokeResources(stack("api"));
+    assert.equal(resources.length, 1);
+    const arns = JSON.stringify(resources[0]);
+    assert.match(arns, /inference-profile\/eu\.anthropic\.claude-haiku-4-5-20251001-v1:0/);
+    assert.match(arns, /bedrock:eu-\*::foundation-model\/anthropic\.claude-haiku-4-5-20251001-v1:0/);
+    assert.doesNotMatch(arns, /opus/);
+  });
+
+  it("does not send an effort to a model that rejects it", () => {
+    stack("ai").hasResourceProperties("AWS::Lambda::Function", {
+      Environment: { Variables: Match.objectLike({ BEDROCK_MODEL_ID: "eu.anthropic.claude-haiku-4-5-20251001-v1:0", BEDROCK_EFFORT: "" }) },
+    });
   });
 
   it("uses the Cognito Plus plan with MFA and token customisation", () => {
@@ -95,10 +111,9 @@ describe("dev environment", () => {
     });
   });
 
-  it("invokes Claude Opus 5.5 in eu-west-2 by its in-region model ID", () => {
-    const ai = stack("ai");
-    ai.hasResourceProperties("AWS::Lambda::Function", {
-      Environment: { Variables: Match.objectLike({ BEDROCK_MODEL_ID: "anthropic.claude-opus-5-5", BEDROCK_REGION: "eu-west-2" }) },
+  it("calls Bedrock from eu-west-2", () => {
+    stack("ai").hasResourceProperties("AWS::Lambda::Function", {
+      Environment: { Variables: Match.objectLike({ BEDROCK_REGION: "eu-west-2" }) },
     });
   });
 
@@ -151,5 +166,16 @@ describe("prod environment", () => {
     const clients = stack("identity").findResources("AWS::Cognito::UserPoolClient");
     assert.ok(Object.keys(clients).length > 0);
     assert.ok(!JSON.stringify(clients).includes("localhost"));
+  });
+
+  it("calls only Opus 5.5 by its bare ID, processed in London", () => {
+    for (const name of ["api", "ai"] as const) {
+      const arns = JSON.stringify(invokeResources(stack(name)));
+      assert.match(arns, /bedrock:eu-west-2::foundation-model\/anthropic\.claude-opus-5-5/);
+      assert.doesNotMatch(arns, /inference-profile|eu-\*/);
+    }
+    stack("ai").hasResourceProperties("AWS::Lambda::Function", {
+      Environment: { Variables: Match.objectLike({ BEDROCK_MODEL_ID: "anthropic.claude-opus-5-5", BEDROCK_EFFORT: "medium" }) },
+    });
   });
 });

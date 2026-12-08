@@ -42,8 +42,13 @@ export interface EnvConfig {
   logRetentionDays: number;
   monthlyBudgetUsd: number;
   bedrock: {
-    /** In-region model in eu-west-2. */
+    /**
+     * A bare ID ("anthropic.claude-opus-5-5") is processed in eu-west-2. An "eu." inference profile is processed in
+     * EU regions; dev uses one until the account is entitled to Opus 5.5 (ADR 0001). Prod must use a bare ID.
+     */
     modelId: string;
+    /** Effort for the weekly planner. Leave it out for a model that does not take it, such as Haiku 4.5. */
+    effort?: "low" | "medium" | "high";
     /** Optional EU cross-region inference profile, used only when the primary model declines. Needs approval for EU processing. */
     fallbackModelId?: string;
     /** Amazon Polly voice for the spoken briefing (generative engine). */
@@ -99,6 +104,9 @@ export function loadConfig(name: string): EnvConfig {
   if (cfg.region !== HOME_REGION) throw new Error(`${name}.json: region must be ${HOME_REGION}`);
   if (cfg.prod !== (name === "prod")) throw new Error(`${name}.json: prod flag does not match the environment`);
   if (cfg.prod && cfg.vaultRetentionDays < 365) throw new Error("prod.json: keep certificates for at least 365 days");
+  if (cfg.prod && !cfg.bedrock.modelId.startsWith("anthropic.")) {
+    throw new Error("prod.json: bedrock.modelId must be a bare model ID, processed in London (ADR 0001)");
+  }
   if (cfg.sites.length === 0) throw new Error(`${name}.json: list at least one site`);
   return cfg;
 }
