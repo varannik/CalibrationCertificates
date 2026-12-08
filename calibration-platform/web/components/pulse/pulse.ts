@@ -6,7 +6,8 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { createInstrumentModels } from "./models";
 
 export interface PulseRow { id: string; no: number; unit: string; area: string; tag: string; type: string; desc: string; make: string; range: string; units: string; cal: string; due: string; sn: boolean }
-export interface PulseOptions { rows: PulseRow[]; audit: string | null; focus: string | null; open: (id: string) => void }
+/** sites: the sites this page shows (the account's own, or the one picked in the sidebar); the others are not drawn. */
+export interface PulseOptions { rows: PulseRow[]; sites: string[]; audit: string | null; focus: string | null; open: (id: string) => void }
 
 /** Builds the rings, the plant model and the panel inside root; returns a cleanup that stops them. */
 export function mountPulse(SEC, OPTS) {
@@ -64,10 +65,16 @@ const unitNode = (u, name) => {
   const keys = Object.keys(AN).filter(k => k.startsWith(u + '|') && AREAS[k]).concat(Object.keys(AREAS).filter(k => k.startsWith(u + '|') && !AN[k]));
   return { id: u, name, kind: 'unit', children: keys.map(k => ({ id: k, name: AN[k] || k.split('|')[1] || 'Area not assigned', short: AS[k], kind: 'area', children: AREAS[k].slice().sort((a, b) => a.tag.localeCompare(b.tag)).map(r => ({ id: 'i' + r.no, name: r.tag, kind: 'inst', r, children: [] })) })) };
 };
-const ROOT = { id: 'root', name: 'All sites', kind: 'root', children: [
+// only the sites this page shows: a site outside the person's access gets no ring, no model and no label
+const SHOWN = new Set((OPTS.sites ?? ['holcim', 'fujairah']).map(x => (x === 'fujairah' ? 'fuj' : x)));
+const UNIT_SITE = { C: 'holcim', L: 'holcim', F: 'fuj' };
+const shows = u => SHOWN.has(UNIT_SITE[u]);
+const SITES = [
   { id: 'holcim', name: 'Holcim', what: 'CO₂ capture and liquefaction', kind: 'site', children: [unitNode('C', 'Carbon capture'), unitNode('L', 'Liquefaction')] },
   { id: 'fuj', name: 'Fujairah', what: 'CO₂ injection', kind: 'site', children: [{ id: 'F', name: 'CO₂ injection', kind: 'unit', children: [] }] }
-] };
+].filter(x => SHOWN.has(x.id));
+const ROOT = { id: 'root', name: SITES.length === 1 ? SITES[0].name : 'All sites', kind: 'root', children: SITES };
+const PAIR = SITES.length > 1; // two rings side by side at the top level
 const BY = {};
 (function link(n, p) { n.parent = p; BY[n.id] = n; n.children.forEach(c => link(c, n)); })(ROOT, null);
 const LV = new Map();
@@ -315,7 +322,7 @@ function layout() {
   const duo = getComputedStyle($('duo')).gridTemplateColumns.trim().split(/\s+/).length > 1;
   // wide screens: as tall as the window allows with the date controls and the colour key still in view
   const room = innerHeight - (stage.getBoundingClientRect().top + scrollY) - $('time').offsetHeight - $('legend').offsetHeight - 50;
-  const H = !narrow ? Math.round(Math.max(380, Math.min(700, room))) : Math.round(top ? W * 2.05 : W * 1.04);
+  const H = !narrow ? Math.round(Math.max(380, Math.min(700, room))) : Math.round(top && PAIR ? W * 2.05 : W * 1.04);
   stage.style.height = H + 'px';
   R3.setSize(W, H, false);
   cam.aspect = W / H; cam.position.set(0, 0, (H / 2) / Math.tan(15 * Math.PI / 180)); cam.lookAt(0, 0, 0); cam.updateProjectionMatrix();
@@ -323,7 +330,7 @@ function layout() {
   const short = W < 760;
   if (short !== useShort) { useShort = short; circles.forEach(C => { if (C.labels.length) labelText(C); }); }
   const live = circles.filter(C => !C.leaving);
-  if (top) {
+  if (top && PAIR) {
     const side = W / H >= 0.85;
     const R = side ? Math.min((W / 4 - 14) / 1.42, (H / 2 - 66) / 1.47) : Math.min((W / 2 - 14) / 1.42, (H / 4 - 44) / 1.47);
     live.forEach((C, i) => { C.cx = side ? (i ? W / 4 : -W / 4) : 0; C.cy = side ? 0 : (i ? -H / 4 : H / 4); setR(C, R); });
@@ -565,7 +572,7 @@ function buildSite() {
     none() {}
   };
   /* pads, one per unit */
-  Object.entries(PAD).forEach(([u, p]) => {
+  Object.entries(PAD).filter(([u]) => shows(u)).forEach(([u, p]) => {
     group('pad|' + u);
     const pad = add3(box(p.w, 0.2, p.d), MM(u === 'F' ? 0xe6ded4 : 0xd9d0c3, { roughness: 0.95, metalness: 0 }), p.x, -0.1, p.z);
     pad.castShadow = false; pad.userData.unit = u; g.userData.mats = [pad.material]; M3.pick.push(pad);
@@ -573,17 +580,18 @@ function buildSite() {
     edge.position.set(p.x, -0.08, p.z); sc.add(edge); M3.rings['unit|' + u] = edge;
   });
   /* pipe rack across the capture unit */
-  group('rack|C');
-  for (let x = -13; x <= 8; x += 3.5) { add3(box(0.25, 4.6, 0.25), m.D, x, 2.3, -9.2); add3(box(0.25, 4.6, 0.25), m.D, x, 2.3, -7.8); add3(box(0.25, 0.25, 1.7), m.D, x, 4.6, -8.5); }
-  [-8.9, -8.5, -8.1].forEach((z, i) => add3(cyl(0.13 + i * 0.03, 0.13 + i * 0.03, 22, 10), m.S, -2.5, 4.85, z, 0, 0, Math.PI / 2));
+  if (shows('C')) group('rack|C');
+  if (shows('C')) for (let x = -13; x <= 8; x += 3.5) { add3(box(0.25, 4.6, 0.25), m.D, x, 2.3, -9.2); add3(box(0.25, 4.6, 0.25), m.D, x, 2.3, -7.8); add3(box(0.25, 0.25, 1.7), m.D, x, 4.6, -8.5); }
+  if (shows('C')) [-8.9, -8.5, -8.1].forEach((z, i) => add3(cyl(0.13 + i * 0.03, 0.13 + i * 0.03, 22, 10), m.S, -2.5, 4.85, z, 0, 0, Math.PI / 2));
   /* equipment, one group per area */
-  Object.entries(GEO).forEach(([key, a]) => {
+  Object.entries(GEO).filter(([key]) => shows(key[0])).forEach(([key, a]) => {
     group(key); B[a.shape](a);
     g.children.forEach(o => { o.userData.area = key; if (o.isMesh) M3.pick.push(o); });
     const ring = new THREE.Mesh(new THREE.RingGeometry(reach(a), reach(a) + 0.22, 56), new THREE.MeshBasicMaterial({ color: 0x6f7f35, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
     ring.rotation.x = -Math.PI / 2; ring.position.set(a.x, 0.06, a.z); sc.add(ring); M3.rings[key] = ring;
   });
   /* Fujairah injection site: wellheads, CO2 bullets, water tank, pump skid, control room */
+  if (shows('F')) {
   group('site|F');
   [-8, 0, 8].forEach(dx => B.wellhead(FX + dx, -1.5));
   add3(cyl(0.2, 0.2, 18, 12), m.S, FX, 0.55, 1.2, 0, 0, Math.PI / 2);
@@ -595,9 +603,12 @@ function buildSite() {
   B.skid({ x: FX + 6, z: 13.5, w: 4, h: 1.8, d: 2.6 });
   B.container({ x: FX - 7, z: 14, w: 6, h: 2.6, d: 2.4 });
   g.children.forEach(o => { o.userData.unit = 'F'; if (o.isMesh) M3.pick.push(o); });
-  /* CO2 transport between the sites */
+  }
+  /* CO2 transport between the sites, when both are shown */
+  if (shows('C') && shows('F')) {
   const route = new THREE.Line(new THREE.BufferGeometry().setFromPoints(new THREE.CatmullRomCurve3([V(29.5, 0.05, 1), V(40, 0.05, -6), V(51, 0.05, 8), V(FX - 13.5, 0.05, 6)]).getPoints(60)), new THREE.LineDashedMaterial({ color: 0x989077, dashSize: 0.9, gapSize: 0.7 }));
   route.computeLineDistances(); sc.add(route);
+  }
   /* instruments: one per register row, placed round its equipment, drawn as its type up close */
   const pinGeo = new THREE.SphereGeometry(0.32, 18, 14);
   const lbl3 = (html, p, cls, pri, when) => { const el = document.createElement('div'); el.className = 'ml ' + (cls || ''); el.innerHTML = html; mlay.appendChild(el); const l = { el, p, pri, when, w: 0, h: 0 }; M3.labels.push(l); return l; };
@@ -625,12 +636,16 @@ function buildSite() {
     a.lp = a.shape === 'tray' ? V(a.x, 0.2, a.z + a.d / 2 + 1.4) : a.shape === 'dome' ? V(a.x, a.r + 1.4, a.z) : V(a.x + (a.tx || 0), top + 1.2, a.z);
     lbl3(esc(node.name), a.lp, 'area', 40, () => focus === node.parent || focus === node).area = node;
   });
-  lbl3('Holcim<span>capture and liquefaction</span>', V(0, 0, -12.5), 'site', 90, () => focus.kind === 'root');
-  lbl3('Fujairah<span>CO₂ injection</span>', V(FX - 4, 0, -7), 'site', 90, () => focus.kind === 'root');
-  lbl3('Carbon capture', V(-14, 0, 17.6), 'unit', 80, () => focus.kind === 'root' || focus === BY.C);
-  lbl3('Liquefaction', V(15.5, 0, 10.6), 'unit', 80, () => focus.kind === 'root' || focus === BY.L);
-  lbl3('Register not loaded yet', V(FX - 2, 0.2, 18), 'note', 70, () => focus.kind === 'root');
-  lbl3('Liquid CO₂ transport', V(43, 0, 1), 'note', 30, () => focus.kind === 'root');
+  if (shows('C')) {
+    lbl3('Holcim<span>capture and liquefaction</span>', V(0, 0, -12.5), 'site', 90, () => focus.kind === 'root');
+    lbl3('Carbon capture', V(-14, 0, 17.6), 'unit', 80, () => focus.kind === 'root' || focus === BY.C);
+    lbl3('Liquefaction', V(15.5, 0, 10.6), 'unit', 80, () => focus.kind === 'root' || focus === BY.L);
+  }
+  if (shows('F')) {
+    lbl3('Fujairah<span>CO₂ injection</span>', V(FX - 4, 0, -7), 'site', 90, () => focus.kind === 'root');
+    lbl3('Register not loaded yet', V(FX - 2, 0.2, 18), 'note', 70, () => focus.kind === 'root');
+  }
+  if (shows('C') && shows('F')) lbl3('Liquid CO₂ transport', V(43, 0, 1), 'note', 30, () => focus.kind === 'root');
   M3.selRing = makeBubble();
   M3.selRing.visible = false; sc.add(M3.selRing);
   M3.solid = []; Object.entries(M3.groups).forEach(([k, gr]) => { if (k.startsWith('pad|')) return; gr.traverse(o => { if (o.isMesh && o.material.opacity > 0) { o.userData.gkey = k; M3.solid.push(o); } }); });
@@ -761,7 +776,13 @@ function makeBubble() {
   return m;
 }
 function frameOf(node) {
-  if (!node || node.kind === 'root') return { c: new THREE.Vector3(26, 2, 4), s: 96 };
+  if (!node || node.kind === 'root') {
+    const ps = Object.entries(PAD).filter(([u]) => shows(u)).map(([, p]) => p);
+    if (PAIR || !ps.length) return { c: new THREE.Vector3(26, 2, 4), s: 96 };
+    const x0 = Math.min(...ps.map(p => p.x - p.w / 2)), x1 = Math.max(...ps.map(p => p.x + p.w / 2));
+    const z0 = Math.min(...ps.map(p => p.z - p.d / 2)), z1 = Math.max(...ps.map(p => p.z + p.d / 2));
+    return { c: new THREE.Vector3((x0 + x1) / 2, 2, (z0 + z1) / 2), s: Math.max(x1 - x0, z1 - z0) * 1.15 };
+  }
   if (node.kind === 'site') return frameOf(BY[node.children[0].id]);
   if (node.kind === 'unit') { const p = PAD[node.id]; return { c: new THREE.Vector3(p.x, 0, p.z), s: Math.max(p.w, p.d) * 1.2 }; }
   if (node.kind === 'area') {
@@ -971,8 +992,8 @@ function typeNotes(r) {
 }
 function panel() {
   const L = focus.kind === 'root' ? D : leaves(focus), c = cnt(L), site = siteOf(focus);
-  const title = focus.kind === 'root' ? 'All sites' : focus.name;
-  const sub = sel ? `${site.name}, ${focus.parent.name}, ${focus.name}: ${sel.r.tag} selected` : focus.kind === 'root' ? 'Holcim (capture and liquefaction) and Fujairah (injection)' : focus.kind === 'unit' ? `${site.name}, ${pl(L.length, 'instrument')} in ${pl(focus.children.length, 'area')}` : `${site.name}, ${focus.parent.name}, ${pl(L.length, 'instrument')}`;
+  const title = focus.kind === 'root' ? ROOT.name : focus.name;
+  const sub = sel ? `${site.name}, ${focus.parent.name}, ${focus.name}: ${sel.r.tag} selected` : focus.kind === 'root' ? SITES.map(x => `${x.name} (${x.what.replace('CO₂ ', '')})`).join(' and ') : focus.kind === 'unit' ? `${site.name}, ${pl(L.length, 'instrument')} in ${pl(focus.children.length, 'area')}` : `${site.name}, ${focus.parent.name}, ${pl(L.length, 'instrument')}`;
   let h = `<div class="phead"><div><h2>${esc(title)}</h2><p class="sub">${esc(sub)}</p></div>`;
   h += `<div class="chips">${SK.map(k => `<div class="chip" style="--f:${ST[k].fill};--i:${ST[k].ink}"><div class="k">${ST[k].l}</div><div class="v">${c[k]}</div></div>`).join('')}</div></div><div class="pbody${sel ? ' withcard' : ''}">`;
   if (sel) {

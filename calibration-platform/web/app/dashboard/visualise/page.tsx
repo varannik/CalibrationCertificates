@@ -35,7 +35,7 @@ function Header({ children }: { children?: React.ReactNode }) {
 
 async function Content({ searchParams }: { searchParams: Search }) {
   const { focus } = await searchParams;
-  const { me, chosen, instruments, records } = await dashboardContext();
+  const { me, sites, instruments, records } = await dashboardContext();
   const today = await todayAt();
   const rows: PulseRow[] = instruments.map((i, n) => ({
     id: i.id, no: n + 1, unit: unitCode(i.unit), area: i.area ?? "", tag: i.tag, type: i.type, desc: i.description ?? "",
@@ -43,7 +43,8 @@ async function Content({ searchParams }: { searchParams: Search }) {
   }));
   // the rings and the plant model show Holcim's audit day on the date slider
   const audit = records.find((r) => r.id === "holcim")?.audit?.on ?? null;
-  const start = focus && /^[CLF]\|[\w .()-]*$/.test(focus) ? focus : chosen === "holcim" ? "holcim" : chosen === "fujairah" ? "fuj" : null;
+  // a single site needs no zoom: the top level then shows that site alone
+  const start = focus && /^[CLF]\|[\w .()-]*$/.test(focus) ? focus : null;
   return (
     <>
       <Header><Tools items={searchItems(instruments, today)} alerts={alertsFor(me, instruments, records, today)} today={today} /></Header>
@@ -55,7 +56,7 @@ async function Content({ searchParams }: { searchParams: Search }) {
             days before its due date and breaks past the dashed ring once overdue.
           </InfoTip>
         </div>
-        <PulseLoader rows={rows} audit={audit} focus={start} />
+        <PulseLoader rows={rows} sites={sites} audit={audit} focus={start} />
       </section>
     </>
   );
