@@ -66,6 +66,7 @@ make deploy ENV=dev              # all ten stacks; prod needs CONFIRM=yes
 make seed ENV=dev SITE=holcim    # load db/seed/register.csv
 make user ENV=dev EMAIL=a@b.com ROLE=manager SITE=holcim   # add a person, or change their role and sites
 make users ENV=dev               # everyone in the user pool, with role and sites
+make user-remove ENV=dev EMAIL=a@b.com   # end their sessions and disable the account (DELETE=yes deletes it); make user-enable undoes a disable
 make web ENV=dev                 # the web app on http://localhost:3000, signing in through dev Cognito, data from the dev API
 make web-demo                    # the dashboard on http://localhost:3000 with sample data and no AWS; /api/dev/role?r=technician switches role
 make smoke ENV=dev
@@ -89,7 +90,10 @@ run them by hand. Prod takes a cluster snapshot before applying any migration.
    manager. SITE is holcim, fujairah, all, or a list such as `holcim,fujairah`. Cognito emails a temporary password
    (from no-reply@verificationemail.com, valid 7 days); add `INVITE=manual` to send no email and print the password
    for you to hand over instead (run it again before first sign-in for a fresh one). At first sign-in the person sets a
-   password and scans a QR code with an authenticator app. Run the same command to change someone's access; `make users` lists everyone. With Entra, give
+   password and scans a QR code with an authenticator app. Run the same command to change someone's access; `make users` lists everyone.
+   `make user-remove ENV=dev EMAIL=name@company.com` ends the person's sessions and disables the account, keeping its
+   role and sites (`make user-enable` lets them back in); add `DELETE=yes` to delete the account for good. Either way,
+   a page they already have open works for at most 60 more minutes, and their name stays in the history. With Entra, give
    the group names (`calib.role.manager`, `calib.site.holcim`) as app role values instead.
 5. **Pipeline**: `infra/config/pipeline.json` names the repository (`varannik/CalibrationCertificates`), the folder
    this project sits in (`projectDir`), and the CodeConnections connection (`CalibrationCertificates`, eu-west-2). The

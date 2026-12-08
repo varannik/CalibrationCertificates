@@ -18,7 +18,7 @@ SELECT  = $(if $(STACKS),$(foreach s,$(STACKS),'calib-pipeline/$(ENV)/$(s)'),'ca
 PARAM   := ENV=$(ENV) REGION=$(REGION) PROFILE=$(PROFILE) scripts/param.sh
 
 .PHONY: help guard-prod install lint test build synth ci synth-pipeline pipeline region-check bootstrap diff deploy \
-        db-test db-snapshot db-migrate db-status seed user users web web-demo ai-eval smoke release logs destroy
+        db-test db-snapshot db-migrate db-status seed user user-remove user-enable users web web-demo ai-eval smoke release logs destroy
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-15s %s\n", $$1, $$2}'
@@ -100,6 +100,14 @@ user: guard-prod ## Add a person or change their access: EMAIL=you@company.com R
 	@if [[ -z "$(EMAIL)" || -z "$(ROLE)" ]]; then \
 	  echo "usage: make user ENV=$(ENV) EMAIL=you@company.com ROLE=viewer|technician|quality|manager SITE=holcim|fujairah|all [INVITE=manual]"; exit 1; fi
 	@ENV=$(ENV) REGION=$(REGION) PROFILE=$(PROFILE) INVITE=$(INVITE) scripts/users.sh set "$(EMAIL)" "$(ROLE)" "$(SITE)"
+
+user-remove: guard-prod ## Stop a person signing in: EMAIL=you@company.com ends their sessions and disables the account; DELETE=yes deletes it for good
+	@if [[ -z "$(EMAIL)" ]]; then echo "usage: make user-remove ENV=$(ENV) EMAIL=you@company.com [DELETE=yes]"; exit 1; fi
+	@ENV=$(ENV) REGION=$(REGION) PROFILE=$(PROFILE) DELETE=$(DELETE) scripts/users.sh remove "$(EMAIL)"
+
+user-enable: guard-prod ## Let a disabled person sign in again, with the role and sites they had: EMAIL=you@company.com
+	@if [[ -z "$(EMAIL)" ]]; then echo "usage: make user-enable ENV=$(ENV) EMAIL=you@company.com"; exit 1; fi
+	@ENV=$(ENV) REGION=$(REGION) PROFILE=$(PROFILE) scripts/users.sh enable "$(EMAIL)"
 
 users: ## List the people in the user pool with their status, role and sites
 	@ENV=$(ENV) REGION=$(REGION) PROFILE=$(PROFILE) scripts/users.sh list

@@ -3,6 +3,8 @@
 #
 #   scripts/users.sh set <email> <role> <site[,site...]>   create the person if new, then set their role and sites
 #   scripts/users.sh list                                   everyone, with status, role and sites
+#   scripts/users.sh remove <email>                         end their sessions and disable the account (DELETE=yes: delete it)
+#   scripts/users.sh enable <email>                         let a disabled person sign in again, with the same role and sites
 #
 # Role and site groups are set exactly: calib.role.* and calib.site.* groups that are not named are removed, so the
 # same command also changes someone's access. A new person gets a temporary password, valid 7 days; at first sign-in
@@ -10,11 +12,14 @@
 #   INVITE=email (default)  Cognito emails the temporary password (from no-reply@verificationemail.com)
 #   INVITE=manual           no email: the password is printed once, for you to hand over yourself. Run it again on
 #                           someone who has not finished first sign-in to give them a fresh one.
+# Removing disables by default: the account, its role and sites stay, and enable undoes it. DELETE=yes deletes the
+# account for good (their name stays in the history); inviting the same email again makes a new account.
 set -euo pipefail
 ENV="${ENV:-dev}"
 REGION="${REGION:-eu-west-2}"
 export ENV REGION PROFILE="${PROFILE:-}"
 INVITE="${INVITE:-email}"
+DELETE="${DELETE:-no}"
 aws_() { aws --region "$REGION" ${PROFILE:+--profile "$PROFILE"} "$@"; }
 pool=$("$(dirname "$0")/param.sh" auth/user-pool-id)
 
@@ -72,6 +77,9 @@ set)
   password=""
   if status=$(aws_ cognito-idp admin-get-user --user-pool-id "$pool" --username "$email" --query UserStatus --output text 2>&1); then
     echo "$email already exists ($status); updating access"
+    if [[ $(aws_ cognito-idp admin-get-user --user-pool-id "$pool" --username "$email" --query Enabled --output text) != True ]]; then
+      echo "  $email is disabled, so cannot sign in. make user-enable EMAIL=$email lets them back in." >&2
+    fi
     if [[ "$INVITE" == manual ]]; then
       if [[ "$status" == FORCE_CHANGE_PASSWORD ]]; then # first sign-in not finished: a fresh temporary password, 7 more days
         password=$(temp_password)
@@ -115,8 +123,32 @@ set)
   echo "Group changes take effect at the next sign-in (or token refresh)."
   if [[ -n "$password" ]]; then echo; handover "$email" "$password"; fi
   ;;
+remove | enable)
+  email="${2:?email}"
+  if [[ "$DELETE" != yes && "$DELETE" != no ]]; then echo "DELETE is yes or no, not '$DELETE'." >&2; exit 1; fi
+  if ! status=$(aws_ cognito-idp admin-get-user --user-pool-id "$pool" --username "$email" --query UserStatus --output text 2>&1); then
+    if grep -q UserNotFoundException <<<"$status"; then echo "No $email in $ENV. make users lists everyone." >&2; else echo "$status" >&2; fi
+    exit 1
+  fi
+  if [[ "$1" == enable ]]; then
+    aws_ cognito-idp admin-enable-user --user-pool-id "$pool" --username "$email"
+    echo "Enabled $email ($status). They sign in as before, with: $(groups_of "$email" | sed 's/^calib\.//' | paste -sd ' ' -)"
+  else
+    # sign-out revokes their refresh tokens, so no new access token is issued; one already issued works until it expires (60 min)
+    aws_ cognito-idp admin-user-global-sign-out --user-pool-id "$pool" --username "$email"
+    if [[ "$DELETE" == yes ]]; then
+      aws_ cognito-idp admin-delete-user --user-pool-id "$pool" --username "$email"
+      echo "Deleted $email from $ENV. Their name stays in the history; inviting this email again makes a new account."
+    else
+      aws_ cognito-idp admin-disable-user --user-pool-id "$pool" --username "$email"
+      echo "Disabled $email and ended their sessions. Role and sites are kept: $(groups_of "$email" | sed 's/^calib\.//' | paste -sd ' ' -)"
+      echo "make user-enable EMAIL=$email lets them back in; DELETE=yes on make user-remove deletes the account."
+    fi
+    echo "A page they already have open keeps working for at most 60 minutes, until its access token expires."
+  fi
+  ;;
 *)
-  sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 1
   ;;
 esac
