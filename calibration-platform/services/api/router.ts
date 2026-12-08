@@ -187,7 +187,7 @@ const routes: Route[] = [
                                  last_calibrated, due_on, pos_x, pos_y, pos_z)
          values (:site, :unit, :area, :tag, :type, :description, :make, :range_text, :units, :serial, :class, :months,
                  cast(:last as date),
-                 (cast(:last as date) + make_interval(months => :months) - interval '1 day')::date,
+                 (cast(:last as date) + make_interval(months => cast(:months as integer)) - interval '1 day')::date,
                  :x, :y, :z)
          returning id, to_char(due_on, 'YYYY-MM-DD') as due_on`,
         {

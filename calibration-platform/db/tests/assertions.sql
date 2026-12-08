@@ -147,3 +147,16 @@ begin
   update instrument set pos_x = null, pos_y = null, pos_z = null where tag = 'PT-NEW';
 end $$;
 reset role;
+
+-- The due date POST /v1/instruments computes for a new instrument (services/api/router.ts), with the interval typed as
+-- the Data API sends a whole number: bigint, which make_interval does not take without a cast
+do $$
+declare months bigint := 12; last date := date '2026-01-31';
+begin
+  if (last + make_interval(months => cast(months as integer)) - interval '1 day')::date <> date '2027-01-30' then
+    raise exception 'the due date of a new instrument is wrong';
+  end if;
+  if (cast(null as date) + make_interval(months => cast(months as integer)) - interval '1 day')::date is not null then
+    raise exception 'a new instrument with no calibration got a due date';
+  end if;
+end $$;
