@@ -2,10 +2,11 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import {
-  addDaysIso, ago, areaName, can, fmtDate, fmtLong, fmtMonth, fmtMonthLong, fmtShort, initials, personName, pl, siteLabel,
-  SITE_WHAT, statusOf, statusText, unitCode, type ActivityEvent, type Instrument, type Me, type SiteRecord,
+  addDaysIso, ago, areaName, can, fmtDate, fmtLong, fmtMonth, fmtMonthLong, fmtShort, personName, pl, siteLabel,
+  SITE_WHAT, statusOf, statusText, unitCode, type Instrument, type Me, type SiteRecord,
 } from "@/lib/calib";
 import { dashboardContext, getActivity, getBriefing, today as todayAt } from "@/lib/data";
+import { RecentActivity } from "./activity";
 import { Tools } from "./chrome";
 import { RingsLoading } from "./scene";
 import { AuditCard, DueChart, type Bucket } from "./overview";
@@ -97,7 +98,7 @@ async function OverviewContent() {
           <article className="glass cd" aria-labelledby="oActH">
             <h2 id="oActH">Recent activity</h2>
             <p className="sub">Every change is appended to the history with who made it and when.</p>
-            <ActivityList me={me} activity={activity} today={today} />
+            <RecentActivity me={me} feed={activity} sites={sites} today={today} />
           </article>
         </div>
       </section>
@@ -240,50 +241,6 @@ function WaitingList({ me, waiting, today }: { me: Me; waiting: ReturnType<typeo
         );
       })}
     </div>
-  );
-}
-
-const VERB: Record<string, string> = {
-  edit: "edited", approval: "approved the new certificate for", rejection: "rejected the replacement for", review: "closed the out-of-tolerance review for", scan: "scanned the certificate for", created: "added",
-};
-function verb(e: ActivityEvent) {
-  if (e.scope === "site") {
-    const ch = e.changes.find((c) => c.field === "audit_on");
-    return ch?.from ? `moved the audit from ${fmtDate(String(ch.from))} to ${fmtDate(String(ch.to))}` : `set the audit date to ${fmtDate(String(ch?.to ?? ""))}`;
-  }
-  if (e.kind === "calibration") return `recorded a calibration (${e.result === "pass" ? "passed" : e.result}) on`;
-  if (e.kind === "certificate") return /awaits approval|Replacement/.test(e.note ?? "") ? "sent a replacement certificate for" : "uploaded the certificate for";
-  return VERB[e.kind] ?? "changed";
-}
-
-function ActivityList({ me, activity, today }: { me: Me; activity: ({ site: string } & { events: ActivityEvent[]; imported: { instruments: number; at: string } | null })[]; today: string }) {
-  const events = activity.flatMap((a) => a.events.map((e) => ({ ...e, site: a.site })))
-    .filter((e) => !(e.kind === "certificate" && /started/.test(e.note ?? "")))
-    .sort((a, b) => b.occurred_at.localeCompare(a.occurred_at)).slice(0, 6);
-  const imports = activity.filter((a) => a.imported);
-  if (!events.length && !imports.length) return <p className="empty">No activity for this site yet.</p>;
-  return (
-    <ol className="act">
-      {events.map((e, n) => {
-        const who = personName(me, e.actor, e.actor_name);
-        return (
-          <li key={n}>
-            <span className="av" aria-hidden="true">{initials(who === "you" ? (me.name ?? me.email ?? "you") : who)}</span>
-            <span>
-              <b>{who === "you" ? "You" : who.charAt(0).toUpperCase() + who.slice(1)}</b> {verb(e)}{" "}
-              {e.scope === "site" ? `for ${siteLabel(e.site)}` : <Link className="tag lnk" href={`/dashboard/certificates?i=${e.instrument_id}`}>{e.tag}</Link>}
-              <time dateTime={e.occurred_at}>{ago(e.occurred_at, today)}</time>
-            </span>
-          </li>
-        );
-      })}
-      {imports.map((a) => (
-        <li key={`import-${a.site}`}>
-          <span className="av" aria-hidden="true" style={{ background: "var(--sand)", color: "var(--earth)" }}>44</span>
-          <span>The {siteLabel(a.site)} register was imported, {pl(a.imported!.instruments, "instrument")}<time>{fmtDate(a.imported!.at.slice(0, 10))}</time></span>
-        </li>
-      ))}
-    </ol>
   );
 }
 

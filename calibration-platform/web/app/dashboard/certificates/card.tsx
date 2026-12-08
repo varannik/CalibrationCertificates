@@ -6,6 +6,7 @@ import {
 } from "@/lib/calib";
 import { posText } from "@/lib/layout";
 import { getInstrument } from "@/lib/data";
+import { ShowAll } from "../modal";
 import { CertButtons, Decision, FieldButtons, ReviewButton, UploadButton } from "./card-actions";
 import type { Placed } from "./location";
 
@@ -74,6 +75,24 @@ export async function InstrumentCard({ id, me, today, placed }: { id: string; me
         {current?.certificate_no && <><dt>Certificate no.</dt><dd className="mono">{current.certificate_no}</dd></>}
       </dl>
 
+      {/* one row of actions: the calibration first, then the certificate, then the details */}
+      {write && (
+        <div className="cardacts">
+          <FieldButtons
+            instrument={{
+              id: i.id, tag: i.tag, site: i.site_id, unit: i.unit, type: i.type, rowVersion: i.row_version, interval: i.interval_months, area: i.area ?? "", pos,
+              description: i.description ?? "", make: i.make ?? "", rangeText: i.range_text ?? "", units: i.units ?? "", serial: i.serial ?? "",
+            }}
+            placed={placed.filter((p) => p.site === i.site_id)}
+            canInterval={can.changeInterval(me, i.site_id)}
+            hasCurrent={Boolean(current)}
+            today={today}
+          >
+            {!pending && <UploadButton instrumentId={i.id} tag={i.tag} mode={current ? "replace" : "upload"} nextVersion={next} currentVersion={current?.version ?? null} />}
+          </FieldButtons>
+        </div>
+      )}
+
       <div className="box">
         <h3>Certificate{certificates.length > 0 && <span className="hint">{pl(certificates.filter((c) => c.arrived).length, "version")}</span>}</h3>
         {current ? (
@@ -88,14 +107,13 @@ export async function InstrumentCard({ id, me, today, placed }: { id: string; me
             </div>
             <div className="btns">
               <CertButtons id={current.id} />
-              {write && !pending && <UploadButton instrumentId={i.id} tag={i.tag} mode="replace" nextVersion={next} currentVersion={current.version} />}
             </div>
           </>
         ) : (
           <>
-            <p className="hint" style={{ margin: "0 0 8px" }}>No certificate file is stored yet.</p>
-            {write ? <UploadButton instrumentId={i.id} tag={i.tag} mode="upload" nextVersion={next} currentVersion={null} />
-              : <p className="hint" style={{ margin: 0 }}>Technicians and quality engineers upload certificate files.</p>}
+            <p className="hint" style={{ margin: 0 }}>
+              No certificate file is stored yet.{write ? "" : " Technicians and quality engineers upload certificate files."}
+            </p>
           </>
         )}
         {pending && (
@@ -141,26 +159,16 @@ export async function InstrumentCard({ id, me, today, placed }: { id: string; me
         </div>
       )}
 
-      {write && (
-        <div className="btns">
-          <FieldButtons
-            instrument={{
-              id: i.id, tag: i.tag, site: i.site_id, unit: i.unit, type: i.type, rowVersion: i.row_version, interval: i.interval_months, area: i.area ?? "", pos,
-              description: i.description ?? "", make: i.make ?? "", rangeText: i.range_text ?? "", units: i.units ?? "", serial: i.serial ?? "",
-            }}
-            placed={placed.filter((p) => p.site === i.site_id)}
-            canInterval={can.changeInterval(me, i.site_id)}
-            hasCurrent={Boolean(current)}
-            today={today}
-          />
-        </div>
-      )}
-
       <div className="box">
         <h3>History<span className="hint">{pl(events.length, "entry", "entries")}</span></h3>
         <ol className="tl">
-          {events.map((e) => <Event key={e.id} e={e} me={me} />)}
+          {events.slice(0, 3).map((e) => <Event key={e.id} e={e} me={me} />)}
         </ol>
+        {events.length > 3 && (
+          <ShowAll label={`Show all ${events.length} entries`} title={`History of ${i.tag}`} sub="Every change to this instrument, newest first, with who made it and the old value.">
+            <ol className="tl">{events.map((e) => <Event key={e.id} e={e} me={me} />)}</ol>
+          </ShowAll>
+        )}
       </div>
     </>
   );

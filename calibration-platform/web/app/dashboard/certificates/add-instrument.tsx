@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition, type FormEvent } from "react";
 import { CLASSES, INSTRUMENT_TYPES, siteLayout, type Pos } from "@/lib/layout";
 import { addInstrument } from "../actions";
-import { Foot, Modal, Toast } from "./card-actions";
+import { Foot, Modal, Toast } from "../modal";
 import { LocationDialog, LocationLine, type Placed } from "./location";
 
 /* the interval a class usually gets, as on the Visualise page (calibration-validity report) */

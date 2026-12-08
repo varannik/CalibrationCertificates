@@ -3,6 +3,7 @@
 import { refresh } from "next/cache";
 import { cookies } from "next/headers";
 import { api, ApiError } from "@/lib/api";
+import type { Activity } from "@/lib/calib";
 import { getMe, SITE_COOKIE } from "@/lib/data";
 
 /**
@@ -45,6 +46,12 @@ export async function setAuditDate(site: string, auditOn: string, kind: string) 
 
 export async function recordCalibration(instrumentId: string, v: { calibratedOn: string; result: string; note: string }) {
   return run(() => post<{ due_on: string; reviewOpen: boolean }>(`/v1/instruments/${checkId(instrumentId)}/calibrations`, { ...v, note: v.note || undefined }));
+}
+
+/** Every change to the sites' registers, newest first, for the overview's Show all activity. */
+export async function siteActivity(sites: string[]) {
+  return run(() => Promise.all(sites.map(checkSite).map((site) =>
+    api<Activity>(`/v1/sites/${site}/activity?limit=500`).then((a) => ({ site, ...a })))), false);
 }
 
 export async function editDetails(instrumentId: string, v: Record<string, string | number | number[] | null>) {

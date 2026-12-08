@@ -489,7 +489,7 @@ const routes: Route[] = [
   ["GET", /^\/v1\/sites\/(?<site>[a-z0-9-]+)\/activity$/, async ({ who, params, query }) => {
     const site = params.site;
     await authorize(who, "Read", { type: "Site", id: site, site });
-    const limit = Math.min(50, Math.max(1, Number(query.limit) || 12));
+    const limit = Math.min(500, Math.max(1, Number(query.limit) || 12));   // 500: the overview's Show all activity
     const out = await db(who, async (d) => {
       const events = await d.query(
         `select * from (

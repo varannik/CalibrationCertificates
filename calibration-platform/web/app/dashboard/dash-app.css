@@ -134,3 +134,16 @@
 /* Ask: one line in the narrow card (16px on phones, so iOS does not zoom into it) */
 .dash .advisor-root .ask textarea{font-size:14px;min-height:42px;padding:10px 12px;line-height:1.4}
 @media(max-width:600px){.dash .advisor-root .ask textarea{font-size:16px}}
+
+/* short lists: the latest few on the page, the rest in a dialog that scrolls instead of the page */
+.dash .more{display:inline-flex;align-items:center;gap:6px;margin-top:10px;padding:6px 0;background:none;border:0;font:500 14px/1.2 var(--font-geist),Geist,system-ui,sans-serif;color:var(--ol700,#576627);cursor:pointer}
+.dash .more::after{content:"";width:7px;height:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);margin-left:1px}
+.dash .more:hover{color:var(--earth);text-decoration:underline;text-underline-offset:3px}
+.dash .scrollist{max-height:min(62vh,640px);overflow:auto;margin:0 -6px;padding:0 6px;overscroll-behavior:contain}
+.dash .scrollist .act{margin-top:0}
+.dash .scrollist .act li:first-child,.dash .scrollist .tl .ev:first-child{border-top:0}
+/* the instrument card's actions: one row under the facts, the calibration first */
+.dash .reg .cardacts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px;padding-top:14px;border-top:1px solid #ffffffb3}
+/* the three actions share the row evenly; if the card is too narrow they wrap and still fill it */
+.dash .reg .cardacts>.btn{flex:1 1 auto;min-height:38px;padding:6px 12px;font-size:14px}
+.dash .reg .cardacts .done{order:9;flex-basis:100%;margin-top:2px}

@@ -1,42 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition, type FormEvent, type ReactNode, type SyntheticEvent } from "react";
+import { useState, useTransition, type FormEvent, type ReactNode } from "react";
 import { fmtDate } from "@/lib/calib";
 import { posText, unitNamed, type Pos } from "@/lib/layout";
 import {
   approveCertificate, certificateLink, closeReview, editDetails, finishUpload, recordCalibration, rejectCertificate, startUpload,
 } from "../actions";
+import { Foot, Modal, Toast } from "../modal";
 import { LocationDialog, LocationLine, type Placed } from "./location";
-
-/* ---------- a modal dialog on the native <dialog> element ---------- */
-export function Modal({ open, onClose, title, sub, wide, children }: { open: boolean; onClose: () => void; title: string; sub: string; wide?: boolean; children: ReactNode }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const d = ref.current!;
-    if (open && !d.open) d.showModal();
-    if (!open && d.open) d.close();
-  }, [open]);
-  // React passes close and cancel up from a dialog opened inside this one: act only on this dialog's own
-  const own = (e: SyntheticEvent) => { if (e.target === e.currentTarget) onClose(); };
-  return (
-    <dialog ref={ref} className={wide ? "wide" : undefined} onClose={own} onCancel={own}>
-      {open && <div className="dlg"><h2>{title}</h2><p className="sub">{sub}</p>{children}</div>}
-    </dialog>
-  );
-}
-
-export function Foot({ busy, submit, onCancel, disabled }: { busy: boolean; submit: string; onCancel: () => void; disabled?: boolean }) {
-  return (
-    <div className="foot">
-      <button type="button" className="btn" onClick={onCancel} disabled={busy}>Cancel</button>
-      <button type="submit" className="btn primary" disabled={busy || disabled}>{busy ? "Saving…" : submit}</button>
-    </div>
-  );
-}
-
-export function Toast({ text }: { text: string }) {
-  return text ? <p className="done" role="status">{text}</p> : null;
-}
 
 /* ---------- certificate files: SHA-256 in the browser, PUT straight to the vault on a five-minute link ---------- */
 async function sha256Hex(file: File) {
@@ -109,7 +80,7 @@ export function UploadButton({ instrumentId, tag, mode, nextVersion, currentVers
   };
   return (
     <>
-      <button type="button" className={rep ? "btn sm" : "btn primary sm"} onClick={() => { setDone(""); setOpen(true); }}>{rep ? "Replace with a new version" : "Upload the certificate"}</button>
+      <button type="button" className="btn sm" onClick={() => { setDone(""); setOpen(true); }}>{rep ? "Replace certificate" : "Upload certificate"}</button>
       <Toast text={done} />
       <Modal open={open} onClose={() => setOpen(false)} title={rep ? "Replace the certificate" : "Upload the certificate"}
         sub={rep ? `${tag}: the new file becomes version ${nextVersion} once a quality engineer who did not upload it approves it. Until then version ${currentVersion} stays current.` : `${tag}: this PDF becomes version ${nextVersion}.`}>
@@ -200,7 +171,7 @@ interface FieldInstrument {
 }
 
 /** Record a calibration (optionally with its certificate) and edit the instrument's details, its place on the plant included. */
-export function FieldButtons({ instrument: i, canInterval, hasCurrent, today, placed }: { instrument: FieldInstrument; canInterval: boolean; hasCurrent: boolean; today: string; placed: Placed[] }) {
+export function FieldButtons({ instrument: i, canInterval, hasCurrent, today, placed, children }: { instrument: FieldInstrument; canInterval: boolean; hasCurrent: boolean; today: string; placed: Placed[]; children?: ReactNode }) {
   const [open, setOpen] = useState<"cal" | "edit" | null>(null);
   const [busy, start] = useTransition();
   const [err, setErr] = useState("");
@@ -249,6 +220,7 @@ export function FieldButtons({ instrument: i, canInterval, hasCurrent, today, pl
   return (
     <>
       <button type="button" className="btn primary sm" onClick={() => { setErr(""); setDone(""); setOpen("cal"); }}>Record calibration</button>
+      {children}
       <button type="button" className="btn sm" onClick={startEdit}>Edit details</button>
       <Toast text={done} />
       <Modal open={open === "cal"} onClose={close} title="Record calibration" sub={`${i.tag}: the due date moves to ${i.interval} months after the calibration date. An adjusted or failed result opens an out-of-tolerance review.`}>
