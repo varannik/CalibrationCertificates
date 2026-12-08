@@ -86,11 +86,11 @@ describe("dev environment", () => {
     });
   });
 
-  it("uses the Cognito Plus plan with MFA and token customisation", () => {
+  it("uses the Cognito Plus plan with MFA, token customisation and the welcome email", () => {
     stack("identity").hasResourceProperties("AWS::Cognito::UserPool", {
       UserPoolTier: "PLUS",
       MfaConfiguration: "ON",
-      LambdaConfig: { PreTokenGenerationConfig: { LambdaVersion: "V2_0" } },
+      LambdaConfig: { PreTokenGenerationConfig: { LambdaVersion: "V2_0" }, CustomMessage: Match.anyValue() },
     });
   });
 

@@ -63,6 +63,19 @@ export class IdentityStack extends Stack {
       removalPolicy: cfg.prod ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY,
     });
     pool.addTrigger(cognito.UserPoolOperation.PRE_TOKEN_GENERATION_CONFIG, preToken, cognito.LambdaVersion.V2_0);
+
+    // The welcome email for people added with `make user`: their temporary password and a link to the log-in page
+    const customMessage = new AppFunction(this, "CustomMessage", {
+      cfg,
+      shortName: "custom-message",
+      entry: "services/workers/custom-message.ts",
+      memorySize: 256,
+      timeout: Duration.seconds(5),
+      environment: { APP_URL: appUrl },
+    });
+    nag.lambdaBasicRole(customMessage);
+    nag.grantWildcards(customMessage, "X-Ray PutTraceSegments has no resource-level permissions");
+    pool.addTrigger(cognito.UserPoolOperation.CUSTOM_MESSAGE, customMessage);
     this.userPool = pool;
 
     // Groups give the same claims to people created in Cognito (dev and test, or before Entra is connected)

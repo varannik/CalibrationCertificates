@@ -9,7 +9,7 @@
 # Role and site groups are set exactly: calib.role.* and calib.site.* groups that are not named are removed, so the
 # same command also changes someone's access. A new person gets a temporary password, valid 7 days; at first sign-in
 # they choose their own password and set up an authenticator app with a QR code.
-#   INVITE=email (default)  Cognito emails the temporary password (from no-reply@verificationemail.com)
+#   INVITE=email (default)  a welcome email brings the temporary password and a log-in link (from no-reply@verificationemail.com)
 #   INVITE=manual           no email: the password is printed once, for you to hand over yourself. Run it again on
 #                           someone who has not finished first sign-in to give them a fresh one.
 # Removing disables by default: the account, its role and sites stay, and enable undoes it. DELETE=yes deletes the
@@ -95,11 +95,11 @@ set)
         --user-attributes Name=email,Value="$email" Name=email_verified,Value=true \
         --temporary-password "$password" --message-action SUPPRESS >/dev/null
       echo "Created $email."
-    else
+    else # the welcome email (services/workers/custom-message.ts) carries a password as easy to read as the manual one
       aws_ cognito-idp admin-create-user --user-pool-id "$pool" --username "$email" \
         --user-attributes Name=email,Value="$email" Name=email_verified,Value=true \
-        --desired-delivery-mediums EMAIL >/dev/null
-      echo "Created $email. Cognito is emailing a temporary password (check spam for no-reply@verificationemail.com)."
+        --temporary-password "$(temp_password)" --desired-delivery-mediums EMAIL >/dev/null
+      echo "Created $email. The welcome email with a temporary password is on its way (from no-reply@verificationemail.com: check spam)."
     fi
   else
     echo "$status" >&2

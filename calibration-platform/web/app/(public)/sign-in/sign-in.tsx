@@ -49,9 +49,14 @@ export default function SignIn() {
   const [qr, setQr] = useState("");
   const [copied, setCopied] = useState(false);
   const first = useRef<HTMLInputElement>(null);
+  const pwField = useRef<HTMLInputElement>(null);
   const form = useRef<HTMLFormElement>(null);
 
   useEffect(() => { first.current?.focus(); }, [step]);
+  useEffect(() => { // the welcome email links here with ?email=, so a new person only pastes the temporary password
+    const given = new URLSearchParams(window.location.search.replace(/\+/g, "%2B")).get("email");
+    if (given && /^[^\s@]+@[^\s@]+$/.test(given)) { setEmail(given); pwField.current?.focus(); }
+  }, []);
   useEffect(() => {
     if (!setup) return;
     QRCode.toDataURL(setup.uri, { margin: 1, width: 440, color: { dark: "#0d1802", light: "#f1f0f0" } }).then(setQr, () => setQr(""));
@@ -136,7 +141,7 @@ export default function SignIn() {
           <div className="field">
             <label htmlFor="pw">Password</label>
             <div className="pw">
-              <input id="pw" className="input" type={show ? "text" : "password"} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+              <input ref={pwField} id="pw" className="input" type={show ? "text" : "password"} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
               <button type="button" className="peek" onClick={() => setShow(!show)} aria-pressed={show}>{show ? "Hide" : "Show"}</button>
             </div>
           </div>
