@@ -3,8 +3,8 @@ import { LogOut } from "lucide-react";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { displayName, initials, ROLE_LABEL, siteLabel, statusOf } from "@/lib/calib";
-import { dashboardContext, today as todayAt } from "@/lib/data";
-import { Nav, SiteSwitch } from "./chrome";
+import { appEnv, dashboardContext, today as todayAt } from "@/lib/data";
+import { Nav, PeopleLink, SiteSwitch } from "./chrome";
 import { DashScene } from "./scene";
 import "./dashboard.css";
 import "./dash-app.css";
@@ -52,6 +52,7 @@ async function Sidebar() {
     <SidebarFrame>
       {me.sites.length > 1 && <SiteSwitch sites={[...me.sites].sort(bySiteOrder).map((s) => ({ id: s, label: siteLabel(s) }))} value={chosen} />}
       <Nav counts={{ overdue, approvals }} />
+      {me.admin && <PeopleLink env={appEnv()} />}
       <div className="me glass">
         <span className="av" aria-hidden="true">{initials(who)}</span>
         <span className="nm" title={`${roles}, ${me.sites.map(siteLabel).join(" and ") || "no site yet"}`}><b>{who}</b><span>{roles}</span></span>

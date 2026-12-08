@@ -29,8 +29,17 @@ export interface EnvConfig {
   entraMetadataUrl?: string;
   /** Optional. Receives alarms and the budget warning. */
   alarmEmail?: string;
-  /** Optional. A verified SES identity used as the sender of reminders and briefings. */
+  /**
+   * Optional. The company address that sends reminders, briefings and, once senderReady is true, the welcome emails.
+   * A deploy with it set creates the SES identity, and SES emails a verification link to the address.
+   */
   senderEmail?: string;
+  /**
+   * Set to true after the senderEmail verification link is clicked (and SES production access is granted). Cognito then
+   * sends welcome and password emails from senderEmail through SES, without the built-in sender's 50-a-day limit.
+   * While false or absent, they come from no-reply@verificationemail.com.
+   */
+  senderReady?: boolean;
   /** People who receive the daily due-list and weekly briefing e-mails. */
   reminderRecipients: string[];
   sites: string[];
@@ -108,6 +117,7 @@ export function loadConfig(name: string): EnvConfig {
     throw new Error("prod.json: bedrock.modelId must be a bare model ID, processed in London (ADR 0001)");
   }
   if (cfg.sites.length === 0) throw new Error(`${name}.json: list at least one site`);
+  if (cfg.senderReady && !cfg.senderEmail) throw new Error(`${name}.json: senderReady needs senderEmail`);
   return cfg;
 }
 

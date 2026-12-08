@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import {
   addDaysIso, ago, areaName, can, fmtDate, fmtLong, fmtMonth, fmtMonthLong, fmtShort, initials, personName, pl, siteLabel,
@@ -31,6 +32,8 @@ function finding(list: Instrument[], c: ReturnType<typeof counts>, sites: string
 
 async function OverviewContent() {
   const { me, chosen, sites, instruments, records } = await dashboardContext();
+  // a super admin with no site of their own has no register to show: People is their page
+  if (me.admin && !me.sites.length) redirect("/dashboard/people");
   const today = await todayAt();
   const c = counts(instruments, today);
   const waiting = waitingList(instruments);

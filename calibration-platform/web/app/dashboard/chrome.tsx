@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, FileBadge, LayoutDashboard, Orbit, Search, Sparkles, type LucideIcon } from "lucide-react";
+import { Bell, FileBadge, LayoutDashboard, Orbit, Search, Sparkles, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
@@ -34,6 +34,18 @@ export function Nav({ counts }: { counts: { overdue: number; approvals: number }
         );
       })}
     </nav>
+  );
+}
+
+/** People, for the super admin only: sits above the person card, apart from the four sections. */
+export function PeopleLink({ env }: { env: string }) {
+  const on = usePathname().startsWith("/dashboard/people");
+  return (
+    <Link className="ppl-link" href="/dashboard/people" aria-current={on ? "page" : undefined} title={`People in ${env}: invite, change access, disable`}>
+      <Users size={19} strokeWidth={1.75} aria-hidden="true" />
+      <span className="lb">People</span>
+      <span className={`envb env-${env}`}>{env.toUpperCase()}</span>
+    </Link>
   );
 }
 

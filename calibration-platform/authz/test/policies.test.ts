@@ -3,22 +3,27 @@ import { describe, it } from "node:test";
 import { cedar, policies, schema } from "../cedar";
 import type { Entities } from "@cedar-policy/cedar-wasm/nodejs";
 
-type Res = { type: "Site" | "Instrument" | "CertificateVersion" | "Recommendation" | "CalibrationReview"; site: string; uploadedBy?: string; recordedBy?: string };
+type Res =
+  | { type: "Site" | "Instrument" | "CertificateVersion" | "Recommendation" | "CalibrationReview"; site: string; uploadedBy?: string; recordedBy?: string; user?: undefined }
+  | { type: "Person"; user: string; site?: undefined; uploadedBy?: undefined; recordedBy?: undefined }
+  | { type: "Directory"; site?: undefined; uploadedBy?: undefined; recordedBy?: undefined; user?: undefined };
 
-function decide(user: { id: string; roles: string[]; sites: string[] }, action: string, res: Res) {
+function decide(user: { id: string; roles: string[]; sites: string[]; admin?: boolean }, action: string, res: Res) {
   const resourceUid = { type: `Calibration::${res.type}`, id: "r1" };
   const entities: Entities = [
-    { uid: { type: "Calibration::User", id: user.id }, attrs: { sites: user.sites }, parents: user.roles.map((r) => ({ type: "Calibration::Role", id: r })) },
-    ...["viewer", "technician", "quality", "manager"].map((r) => ({ uid: { type: "Calibration::Role", id: r }, attrs: {}, parents: [] })),
+    { uid: { type: "Calibration::User", id: user.id }, attrs: { sites: user.sites }, parents: [...user.roles, ...(user.admin ? ["admin"] : [])].map((r) => ({ type: "Calibration::Role", id: r })) },
+    ...["viewer", "technician", "quality", "manager", "admin"].map((r) => ({ uid: { type: "Calibration::Role", id: r }, attrs: {}, parents: [] })),
     {
       uid: resourceUid,
       attrs: res.type === "CertificateVersion" ? { site: res.site, uploadedBy: { __entity: { type: "Calibration::User", id: res.uploadedBy ?? "nobody" } } }
         : res.type === "CalibrationReview" ? { site: res.site, recordedBy: { __entity: { type: "Calibration::User", id: res.recordedBy ?? "nobody" } } }
+        : res.type === "Person" ? { user: { __entity: { type: "Calibration::User", id: res.user } } }
+        : res.type === "Directory" ? {}
         : { site: res.site },
       parents: [],
     },
   ];
-  for (const other of [res.uploadedBy, res.recordedBy]) if (other && other !== user.id) entities.push({ uid: { type: "Calibration::User", id: other }, attrs: { sites: [] }, parents: [] });
+  for (const other of [res.uploadedBy, res.recordedBy, res.user]) if (other && other !== user.id) entities.push({ uid: { type: "Calibration::User", id: other }, attrs: { sites: [] }, parents: [] });
   const answer = cedar.isAuthorized({
     principal: { type: "Calibration::User", id: user.id },
     action: { type: "Calibration::Action", id: action },
@@ -94,6 +99,29 @@ describe("Cedar policies", () => {
     assert.equal(decide(quality, "ReviewCalibration", review("qe")), "deny");
     assert.equal(decide(quality, "ReviewCalibration", review("tech", "fujairah")), "deny");
     assert.equal(decide(tech, "ReviewCalibration", review("someone")), "deny");
+  });
+
+  it("lets only the super admin manage people", () => {
+    const superAdmin = { id: "boss", roles: [], sites: [], admin: true };
+    const people: Res = { type: "Directory" };
+    const ravi: Res = { type: "Person", user: "tech" };
+    for (const action of ["ListPeople", "InvitePerson", "ReadAccessLog"]) assert.equal(decide(superAdmin, action, people), "allow", action);
+    for (const action of ["ChangeAccess", "ResetPassword", "ResetAuthenticator", "SignOutPerson", "DisablePerson", "EnablePerson", "DeletePerson"]) {
+      assert.equal(decide(superAdmin, action, ravi), "allow", action);
+    }
+    const everyRole = { id: "all", roles: ["viewer", "technician", "quality", "manager"], sites: ["holcim", "fujairah"] };
+    assert.equal(decide(everyRole, "ListPeople", people), "deny");
+    assert.equal(decide(everyRole, "ChangeAccess", ravi), "deny");
+    assert.equal(decide(manager, "InvitePerson", people), "deny");
+  });
+
+  it("keeps the super admin from locking themselves out, but lets them set their own role and sites", () => {
+    const superAdmin = { id: "boss", roles: ["manager"], sites: ["holcim"], admin: true };
+    const self: Res = { type: "Person", user: "boss" };
+    for (const action of ["ResetPassword", "ResetAuthenticator", "SignOutPerson", "DisablePerson", "DeletePerson"]) {
+      assert.equal(decide(superAdmin, action, self), "deny", action);
+    }
+    assert.equal(decide(superAdmin, "ChangeAccess", self), "allow");
   });
 
   it("never allows deleting history or certificate versions", () => {

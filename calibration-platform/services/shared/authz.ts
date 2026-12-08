@@ -4,13 +4,21 @@ import type { Principal } from "./principal";
 /** Actions and resource types from authz/schema.json. */
 export type Action =
   | "Read" | "Export" | "RecordCalibration" | "UploadCertificate" | "EditDetails" | "RequestReplacement"
-  | "ApproveReplacement" | "ChangeInterval" | "DecideRecommendation" | "SetAuditDate" | "RejectReplacement" | "ReviewCalibration";
-export type ResourceType = "Site" | "Instrument" | "CertificateVersion" | "Recommendation" | "CalibrationReview";
+  | "ApproveReplacement" | "ChangeInterval" | "DecideRecommendation" | "SetAuditDate" | "RejectReplacement" | "ReviewCalibration"
+  | PeopleAction;
+/** What the super admin does on the People page (policies 12 and 13). */
+export type PeopleAction =
+  | "ListPeople" | "InvitePerson" | "ReadAccessLog" | "ChangeAccess" | "ResetPassword" | "ResetAuthenticator"
+  | "SignOutPerson" | "DisablePerson" | "EnablePerson" | "DeletePerson";
+export type ResourceType = "Site" | "Instrument" | "CertificateVersion" | "Recommendation" | "CalibrationReview" | "Person" | "Directory";
 
 export interface Resource {
   type: ResourceType;
   id: string;
-  site: string;
+  /** The site the resource belongs to; Person and Directory have none. */
+  site?: string;
+  /** Person only: the Cognito subject of the account the action is about. */
+  user?: string;
   /** CertificateVersion only: the Cognito subject who uploaded the file. */
   uploadedBy?: string;
   /** CalibrationReview only: the Cognito subject who recorded the adjusted or failed calibration. */
@@ -31,18 +39,22 @@ function entities(who: Principal, res: Resource): EntityItem[] {
   const user = (sub: string): EntityItem => ({
     identifier: { entityType: `${NS}::User`, entityId: sub },
     attributes: sub === who.sub ? { sites: { set: who.sites.map((s) => ({ string: s })) } } : { sites: { set: [] } },
-    parents: sub === who.sub ? who.roles.map((r) => ({ entityType: `${NS}::Role`, entityId: r })) : [],
+    parents: sub === who.sub ? [...who.roles, ...(who.admin ? ["admin"] : [])].map((r) => ({ entityType: `${NS}::Role`, entityId: r })) : [],
   });
+  const ref = (sub: string | undefined) => ({ entityIdentifier: { entityType: `${NS}::User`, entityId: sub ?? "unknown" } });
   const resource: EntityItem = {
     identifier: { entityType: `${NS}::${res.type}`, entityId: res.id },
-    attributes: {
-      site: { string: res.site },
-      ...(res.type === "CertificateVersion" ? { uploadedBy: { entityIdentifier: { entityType: `${NS}::User`, entityId: res.uploadedBy ?? "unknown" } } } : {}),
-      ...(res.type === "CalibrationReview" ? { recordedBy: { entityIdentifier: { entityType: `${NS}::User`, entityId: res.recordedBy ?? "unknown" } } } : {}),
-    },
+    attributes:
+      res.type === "Directory" ? {}
+      : res.type === "Person" ? { user: ref(res.user) }
+      : {
+          site: { string: res.site ?? "" },
+          ...(res.type === "CertificateVersion" ? { uploadedBy: ref(res.uploadedBy) } : {}),
+          ...(res.type === "CalibrationReview" ? { recordedBy: ref(res.recordedBy) } : {}),
+        },
   };
   const list = [user(who.sub), resource];
-  for (const other of new Set([res.uploadedBy, res.recordedBy])) if (other && other !== who.sub) list.push(user(other));
+  for (const other of new Set([res.uploadedBy, res.recordedBy, res.user])) if (other && other !== who.sub) list.push(user(other));
   return list;
 }
 

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { mapAppRoles, parseMultiValue, principalFromClaims } from "../shared/principal";
+import { handler as preToken } from "../workers/pre-token";
 
 describe("role and site mapping", () => {
   const sites = ["holcim", "fujairah"];
@@ -30,5 +31,38 @@ describe("role and site mapping", () => {
     const who = principalFromClaims({ sub: "abc", app_roles: "quality", app_sites: "holcim", app_name: " Aisha K. ", app_email: "aisha@example.com" });
     assert.equal(who.name, "Aisha K.");
     assert.equal(who.email, "aisha@example.com");
+  });
+
+  it("marks the super admin only from the app_admin claim, and keeps the log-in time", () => {
+    const admin = principalFromClaims({ sub: "abc", app_roles: "", app_sites: "", app_admin: "true", auth_time: 1765180800 });
+    assert.equal(admin.admin, true);
+    assert.equal(admin.authTime, 1765180800);
+    assert.deepEqual(admin.roles, []);
+    for (const v of [undefined, "false", "yes"]) assert.equal(principalFromClaims({ sub: "abc", app_admin: v }).admin, undefined);
+    assert.equal(principalFromClaims({ sub: "abc", auth_time: "soon" }).authTime, undefined);
+  });
+});
+
+describe("pre-token claims", () => {
+  const run = async (groups: string[], roles?: string) => {
+    process.env.SITES = "holcim,fujairah";
+    const event = {
+      request: { userAttributes: { email: "a@example.com", ...(roles ? { "custom:app_roles": roles } : {}) }, groupConfiguration: { groupsToOverride: groups } },
+      response: {},
+    };
+    const out = await (preToken as unknown as (e: unknown) => Promise<typeof event & { response: { claimsAndScopeOverrideDetails: { accessTokenGeneration: { claimsToAddOrOverride: Record<string, string> } } } }>)(event);
+    return out.response.claimsAndScopeOverrideDetails.accessTokenGeneration.claimsToAddOrOverride;
+  };
+
+  it("adds app_admin for the calib.admin group, alongside the person's own role and sites", async () => {
+    const claims = await run(["calib.admin", "calib.role.quality", "calib.site.holcim"]);
+    assert.equal(claims.app_admin, "true");
+    assert.equal(claims.app_roles, "quality");
+    assert.equal(claims.app_sites, "holcim");
+  });
+
+  it("never makes a super admin from an Entra app role or for anyone else", async () => {
+    assert.equal((await run(["calib.role.manager", "calib.site.all"])).app_admin, undefined);
+    assert.equal((await run([], "[calib.admin, calib.role.viewer]")).app_admin, undefined);
   });
 });

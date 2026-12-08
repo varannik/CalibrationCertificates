@@ -3,6 +3,7 @@ import * as acm from "aws-cdk-lib/aws-certificatemanager";
 import * as cognito from "aws-cdk-lib/aws-cognito";
 import * as route53 from "aws-cdk-lib/aws-route53";
 import * as targets from "aws-cdk-lib/aws-route53-targets";
+import * as ses from "aws-cdk-lib/aws-ses";
 import { Construct } from "constructs";
 import { prefix, type EnvConfig } from "../config";
 import { AppFunction } from "../constructs/app-function";
@@ -47,6 +48,10 @@ export class IdentityStack extends Stack {
     nag.lambdaBasicRole(preToken);
     nag.grantWildcards(preToken, "X-Ray PutTraceSegments has no resource-level permissions");
 
+    // The company sender: the deploy creates the SES identity and SES emails a verification link to it. Cognito switches
+    // to it only when senderReady is set, because Cognito refuses a sender SES has not verified.
+    if (cfg.senderEmail) new ses.EmailIdentity(this, "Sender", { identity: ses.Identity.email(cfg.senderEmail) });
+
     const pool = new cognito.UserPool(this, "Users", {
       userPoolName: `${p}-users`,
       featurePlan: cognito.FeaturePlan.PLUS, // threat protection and access-token customisation
@@ -59,6 +64,9 @@ export class IdentityStack extends Stack {
       passwordPolicy: { minLength: 14, requireDigits: true, requireLowercase: true, requireUppercase: true, requireSymbols: true },
       accountRecovery: cfg.entraMetadataUrl ? cognito.AccountRecovery.NONE : cognito.AccountRecovery.EMAIL_ONLY,
       customAttributes: { app_roles: new cognito.StringAttribute({ mutable: true, maxLen: 2048 }) },
+      ...(cfg.senderReady && cfg.senderEmail
+        ? { email: cognito.UserPoolEmail.withSES({ fromEmail: cfg.senderEmail, fromName: "44.01 Calibration", sesRegion: this.region }) }
+        : {}),
       deletionProtection: cfg.prod,
       removalPolicy: cfg.prod ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY,
     });
@@ -81,6 +89,12 @@ export class IdentityStack extends Stack {
     // Groups give the same claims to people created in Cognito (dev and test, or before Entra is connected)
     for (const role of ROLES) new cognito.CfnUserPoolGroup(this, `Role-${role}`, { userPoolId: pool.userPoolId, groupName: `calib.role.${role}` });
     for (const site of [...cfg.sites, "all"]) new cognito.CfnUserPoolGroup(this, `Site-${site}`, { userPoolId: pool.userPoolId, groupName: `calib.site.${site}` });
+    // The environment's one super admin, who manages people on the People page. Only `make admin` puts anyone in it.
+    new cognito.CfnUserPoolGroup(this, "SuperAdmin", {
+      userPoolId: pool.userPoolId,
+      groupName: "calib.admin",
+      description: "The super admin: manages people on the People page. Set with make admin; the app never changes it.",
+    });
 
     const providers: cognito.UserPoolClientIdentityProvider[] = [];
     let entra: cognito.UserPoolIdentityProviderSaml | undefined;

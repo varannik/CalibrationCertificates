@@ -9,6 +9,7 @@ import path from "node:path";
 import { io } from "next/cache";
 import { cookies } from "next/headers";
 import { AUDIT_KINDS, addDaysIso, todayIso, type Role } from "./calib";
+import { peopleFixture } from "./fixtures-people";
 
 type Row = Record<string, unknown>;
 interface Cert { id: string; instrument_id: string; version: number; status: string; scan_status: string; certificate_no: string | null; laboratory: string | null; calibrated_on: string | null; size_bytes: number; sha256: string; uploaded_by: string; uploaded_at: string; approved_by: string | null; approved_at: string | null; rejected_by: string | null; rejected_at: string | null; reject_reason: string | null; replace_reason: string | null; arrived: boolean }
@@ -21,6 +22,7 @@ const PEOPLE: Record<string, { name: string; email: string; role: Role }> = {
   u_tech: { name: "Ravi M.", email: "ravi.m@example.com", role: "technician" },
   u_viewer: { name: "Mariam A.", email: "mariam.a@example.com", role: "viewer" },
   u_manager: { name: "Omar S.", email: "omar.s@example.com", role: "manager" },
+  u_admin: { name: "Lina H.", email: "lina.h@example.com", role: "manager" }, // the super admin: /api/dev/role?r=admin
 };
 const SITES = ["holcim", "fujairah"];
 
@@ -82,7 +84,13 @@ const g = globalThis as unknown as { __calibFixtures?: ReturnType<typeof seed> }
 const db = () => (g.__calibFixtures ??= seed());
 
 async function me() {
-  const role = (await cookies()).get("calib.devrole")?.value;
+  const jar = await cookies();
+  const role = jar.get("calib.devrole")?.value;
+  if (role === "admin") {
+    // the log-in time comes from when the role was chosen, so the 15-minute rule for risky changes can be tried
+    const authTime = Number(jar.get("calib.devauth")?.value) || Math.floor(Date.now() / 1000);
+    return { sub: "u_admin", roles: [PEOPLE.u_admin.role], sites: SITES, name: PEOPLE.u_admin.name, email: PEOPLE.u_admin.email, admin: true as const, authTime };
+  }
   const sub = Object.keys(PEOPLE).find((k) => PEOPLE[k].role === role) ?? "u_quality";
   return { sub, roles: [PEOPLE[sub].role], sites: SITES, name: PEOPLE[sub].name, email: PEOPLE[sub].email };
 }
@@ -145,6 +153,8 @@ export async function fixtureApi(p: string, init: RequestInit): Promise<Response
   let r: Record<string, string> | null;
 
   if (method === "GET" && url.pathname === "/v1/me") return json(200, who);
+  const people = peopleFixture(method, url, body, who);
+  if (people) return people;
   if (method === "GET" && url.pathname === "/v1/instruments") {
     const site = url.searchParams.get("site");
     return json(200, { site, instruments: s.instruments.filter((i) => i.site_id === site).map(listRow) });

@@ -16,6 +16,13 @@ import { nag } from "../nag";
 import { CERT_PREFIX, type DataStack } from "./data-stack";
 import type { IdentityStack } from "./identity-stack";
 
+/** What the People page asks of Cognito; nothing else, and only on this environment's pool. */
+export const PEOPLE_ACTIONS = [
+  "ListUsers", "ListUsersInGroup", "AdminGetUser", "AdminListGroupsForUser", "AdminCreateUser", "AdminAddUserToGroup",
+  "AdminRemoveUserFromGroup", "AdminSetUserPassword", "AdminUserGlobalSignOut", "AdminDisableUser",
+  "AdminEnableUser", "AdminDeleteUser",
+];
+
 export interface ApiStackProps extends StackProps {
   cfg: EnvConfig;
   identity: IdentityStack;
@@ -70,6 +77,8 @@ export class ApiStack extends Stack {
         OPS_BUCKET: data.ops.bucketName,
         CERT_PREFIX,
         MALWARE_SCAN: cfg.malwareScan ? "on" : "off",
+        USER_POOL_ID: identity.userPool.userPoolId, // the People page
+        INVITE_SENDER: cfg.senderReady && cfg.senderEmail ? cfg.senderEmail : "",
       },
     });
     data.grantApp(this.router);
@@ -85,6 +94,11 @@ export class ApiStack extends Stack {
     this.router.addToRolePolicy(new iam.PolicyStatement({
       actions: ["bedrock:InvokeModel"],
       resources: invokeArns(this, cfg.bedrock.modelId),
+    }));
+    // The People page: the super admin's changes to accounts in this pool, each also checked by Cedar (policies 12 and 13)
+    this.router.addToRolePolicy(new iam.PolicyStatement({
+      actions: PEOPLE_ACTIONS.map((a) => `cognito-idp:${a}`),
+      resources: [identity.userPool.userPoolArn],
     }));
     nag.lambdaBasicRole(this.router);
     nag.grantWildcards(this.router, "Object-key wildcards are limited to the certificate and briefing prefixes; an inference profile's regions are a wildcard; KMS data-key actions and X-Ray come from CDK grants");

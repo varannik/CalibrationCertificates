@@ -25,6 +25,14 @@
 :where(.side,.ph,.ov) .sel{width:100%;min-height:38px;border-radius:10px;border:1px solid var(--sand);background:#ffffffc2;padding:6px 10px;font-size:15px;color:var(--earth)}
 :where(.side,.ph,.ov) .prev p{margin:0;font-size:13px;color:var(--shale);line-height:1.4}
 :where(.side,.ph,.ov) .me{margin-top:auto;display:flex;align-items:center;gap:10px;padding:10px;border-radius:14px}
+:where(.side,.ph,.ov) .ppl-link{margin-top:auto;margin-bottom:-12px;display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:11px;color:var(--shale);text-decoration:none;font-weight:500;border:1px solid transparent}
+:where(.side,.ph,.ov) .ppl-link+.me{margin-top:0}
+:where(.side,.ph,.ov) .ppl-link:hover{background:#ffffff8c;color:var(--earth)}
+:where(.side,.ph,.ov) .ppl-link[aria-current=page]{background:var(--glass-strong);color:var(--earth);border-color:var(--glass-edge);box-shadow:0 0 0 1px var(--glass-rim),0 6px 18px -10px #0d180240}
+:where(.side,.ph,.ov) .ppl-link[aria-current=page] svg{color:var(--ol800)}
+.dash .envb{margin-left:auto;font:600 11px/1 var(--font-geist-mono),"Geist Mono",ui-monospace,monospace;letter-spacing:.06em;padding:4px 7px;border-radius:999px;background:var(--ol100);color:var(--ol800)}
+.dash .envb.env-test{background:var(--ochre-tint);color:var(--ochre-ink)}
+.dash .envb.env-prod{background:var(--jasper-tint);color:var(--jasper)}
 :where(.side,.ph,.ov) .av{width:38px;height:38px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--ol800);color:var(--off);font-weight:600;font-size:14px;letter-spacing:.02em}
 :where(.side,.ph,.ov) .me .nm{display:grid;line-height:1.3;flex:1}
 :where(.side,.ph,.ov) .me .nm b{color:var(--earth);font-weight:600}
@@ -142,6 +150,8 @@
 @media(max-width:1180px){:where(.side,.ph,.ov) .og{grid-template-columns:minmax(0,1fr)}
 }
 @media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}
+:where(.side,.ph,.ov) .ppl-link{order:2;margin:0;padding:0;width:40px;height:40px;justify-content:center;border:1px solid var(--glass-edge);background:var(--glass);color:var(--earth)}
+:where(.side,.ph,.ov) .ppl-link .lb,:where(.side,.ph,.ov) .ppl-link .envb{display:none}
 .side{-webkit-backdrop-filter:none;backdrop-filter:none;background:#ffffffa6;position:relative;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;gap:12px;padding:14px max(16px,env(safe-area-inset-left,0px)) 14px;border-right:0;border-bottom:1px solid var(--glass-edge);overflow:visible}
 :where(.side,.ph,.ov) .mark{padding:0;flex:1}
 :where(.side,.ph,.ov) .me{order:2;margin:0;padding:0;background:none;border:0;box-shadow:none}

@@ -6,7 +6,14 @@ export interface Principal {
   /** For the history's display names only; never used to decide access. */
   name?: string;
   email?: string;
+  /** The environment's one super admin (Cognito group calib.admin, set only with `make admin`): manages people. */
+  admin?: true;
+  /** When the person last entered their password and code (seconds since 1970): risky People actions need it recent. */
+  authTime?: number;
 }
+
+/** The Cognito group that makes an account the super admin. Only `make admin` puts anyone in it. */
+export const ADMIN_GROUP = "calib.admin";
 
 export const ROLES = ["viewer", "technician", "quality", "manager"] as const;
 export type Role = (typeof ROLES)[number];
@@ -22,12 +29,15 @@ export function principalFromClaims(claims: Record<string, unknown> | undefined)
   if (!claims?.sub) throw new Error("No subject in token");
   const text = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : undefined);
   const name = text(claims.app_name, 120), email = text(claims.app_email, 200);
+  const authTime = Number(claims.auth_time);
   return {
     sub: String(claims.sub),
     roles: split(claims.app_roles).filter((r): r is Role => (ROLES as readonly string[]).includes(r)),
     sites: split(claims.app_sites),
     ...(name ? { name } : {}),
     ...(email ? { email } : {}),
+    ...(String(claims.app_admin) === "true" ? { admin: true as const } : {}),
+    ...(Number.isFinite(authTime) && authTime > 0 ? { authTime } : {}),
   };
 }
 

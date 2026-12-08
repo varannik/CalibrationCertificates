@@ -14,6 +14,8 @@
           "attributes": { "site": { "type": "String" }, "uploadedBy": { "type": "Entity", "name": "User" } }
         }
       },
+      "Person": { "shape": { "type": "Record", "attributes": { "user": { "type": "Entity", "name": "User" } } } },
+      "Directory": {},
       "Recommendation": { "shape": { "type": "Record", "attributes": { "site": { "type": "String" } } } },
       "CalibrationReview": {
         "shape": {
@@ -36,7 +38,17 @@
       "RejectReplacement": { "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["CertificateVersion"] } },
       "ReviewCalibration": { "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["CalibrationReview"] } },
       "DeleteEvent": { "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Instrument"] } },
-      "DeleteCertificateVersion": { "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["CertificateVersion"] } }
+      "DeleteCertificateVersion": { "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["CertificateVersion"] } },
+      "ListPeople": { "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Directory"] } },
+      "InvitePerson": { "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Directory"] } },
+      "ReadAccessLog": { "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Directory"] } },
+      "ChangeAccess": { "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Person"] } },
+      "ResetPassword": { "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Person"] } },
+      "ResetAuthenticator": { "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Person"] } },
+      "SignOutPerson": { "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Person"] } },
+      "DisablePerson": { "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Person"] } },
+      "EnablePerson": { "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Person"] } },
+      "DeletePerson": { "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Person"] } }
     }
   }
 }

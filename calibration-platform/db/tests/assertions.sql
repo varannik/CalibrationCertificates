@@ -90,3 +90,39 @@ begin
     if sqlerrm not like '%cannot change%' then raise; end if;
   end;
 end $$;
+
+-- The People page's access log: the app role adds rows and reads them, and no one changes or removes one
+set role app_rw;
+do $$
+declare n int;
+begin
+  insert into access_event (actor, target_sub, target_email, action, changes)
+    values ('admin-sub', 'person-sub', 'person@example.com', 'change_access', '[{"field": "role", "from": "viewer", "to": "quality"}]');
+  select count(*) into n from access_event;
+  if n <> 1 then raise exception 'expected 1 access event, saw %', n; end if;
+  begin
+    update access_event set action = 'enable';
+    raise exception 'access log update was allowed';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    delete from access_event;
+    raise exception 'access log delete was allowed';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into access_event (actor, target_email, action) values ('admin-sub', 'x@example.com', 'promote');
+    raise exception 'an unknown access action was allowed';
+  exception when check_violation then null;
+  end;
+end $$;
+reset role;
+do $$
+begin
+  begin
+    delete from access_event;
+    raise exception 'owner access log delete was allowed';
+  exception when raise_exception then
+    if sqlerrm not like '%append-only%' then raise; end if;
+  end;
+end $$;

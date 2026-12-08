@@ -2,7 +2,7 @@ import { io } from "next/cache";
 import { cookies } from "next/headers";
 import { cache } from "react";
 import { api } from "./api";
-import { todayIso, type Activity, type Briefing, type Instrument, type InstrumentDetail, type Me, type SiteRecord } from "./calib";
+import { todayIso, type AccessEvent, type Activity, type Briefing, type Instrument, type InstrumentDetail, type Me, type People, type SiteRecord } from "./calib";
 
 /**
  * Server-side reads for the dashboard. Each runs once per request (React cache), so the sidebar and the page share
@@ -24,6 +24,13 @@ export const getSite = cache((site: string) => api<SiteRecord>(`/v1/sites/${enco
 export const getActivity = cache((site: string) => api<Activity>(`/v1/sites/${encodeURIComponent(site)}/activity?limit=12`));
 export const getBriefing = cache(async (site: string) =>
   (await api<{ briefing: Briefing | null }>(`/v1/sites/${encodeURIComponent(site)}/recommendation`)).briefing);
+
+/** The People page: everyone in this environment's user pool, and the latest access changes. Super admin only. */
+export const getPeople = cache(() => api<People>("/v1/people"));
+export const getAccessLog = cache(async () => (await api<{ events: AccessEvent[] }>("/v1/people/activity?limit=500")).events);
+
+/** dev, test or prod: the People page says which environment's people it shows. `make web` runs against dev. */
+export const appEnv = () => (["dev", "test", "prod"].includes(process.env.APP_ENV ?? "") ? process.env.APP_ENV! : "dev") as "dev" | "test" | "prod";
 
 /** The site chosen in the sidebar: one of the person's sites, or "all" (the default when they have several). */
 export async function chosenSite(me: Me): Promise<string> {

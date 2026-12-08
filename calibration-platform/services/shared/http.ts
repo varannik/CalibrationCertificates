@@ -1,7 +1,8 @@
 import type { APIGatewayProxyStructuredResultV2 } from "aws-lambda";
 
 export class HttpError extends Error {
-  constructor(readonly status: number, message: string) {
+  /** `code` lets the web app react to a refusal, such as recent_sign_in, without reading the message. */
+  constructor(readonly status: number, message: string, readonly code?: string) {
     super(message);
   }
 }

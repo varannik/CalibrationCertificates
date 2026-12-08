@@ -9,7 +9,57 @@ export interface Me {
   sites: string[];
   name?: string;
   email?: string;
+  /** This environment's one super admin (set with make admin): sees People in the menu. */
+  admin?: true;
+  /** When they last entered their password and code, in seconds since 1970. */
+  authTime?: number;
 }
+
+/* ---------- the People page (super admin only) ---------- */
+export type PersonStatus = "active" | "invited" | "expired" | "disabled" | "reset" | "external";
+
+export interface Person {
+  id: string;
+  sub: string | null;
+  email: string;
+  name: string | null;
+  status: PersonStatus;
+  enabled: boolean;
+  role: Role | null;
+  sites: "all" | string[];
+  admin: boolean;
+  you: boolean;
+  external: boolean;
+  createdAt: string | null;
+  changedAt: string | null;
+  lastSeen: string | null;
+}
+
+export type AccessAction = "invite" | "change_access" | "new_password" | "reset_authenticator" | "sign_out" | "disable" | "enable" | "delete";
+
+export interface AccessEvent {
+  id: number;
+  occurred_at: string;
+  actor: string;
+  actor_name: string | null;
+  target_sub: string | null;
+  target_email: string;
+  action: AccessAction;
+  changes: Change[];
+}
+
+export interface People {
+  people: Person[];
+  sites: string[];
+  emailFrom: string;
+}
+
+export const ROLE_WHAT: Record<Role, string> = {
+  viewer: "Sees the register, certificates and history. Changes nothing.",
+  technician: "Records calibrations, uploads certificates and edits instrument details.",
+  quality: "Everything a technician does, plus approving replacements, closing reviews and changing intervals.",
+  manager: "Sees everything and sets audit dates. Does no field work.",
+};
 
 export interface Pending {
   id: string;

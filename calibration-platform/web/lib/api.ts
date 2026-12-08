@@ -26,7 +26,8 @@ export async function accessToken(): Promise<string | null> {
 
 /** An API refusal with the message the API gave, ready to show to the person. */
 export class ApiError extends Error {
-  constructor(readonly status: number, message: string) {
+  /** `code` names a refusal the page reacts to, such as recent_sign_in (log in again first). */
+  constructor(readonly status: number, message: string, readonly code?: string) {
     super(message);
     this.name = "ApiError";
   }
@@ -50,14 +51,16 @@ async function send(path: string, init: RequestInit): Promise<Response> {
 
 async function fail(res: Response, path: string): Promise<never> {
   let message = `The request failed (${res.status}).`;
+  let code: string | undefined;
   try {
-    const body = (await res.json()) as { message?: string };
+    const body = (await res.json()) as { message?: string; code?: string };
     if (body?.message) message = body.message;
+    if (typeof body?.code === "string") code = body.code;
   } catch { /* not JSON */ }
   if (res.status === 403 && message.startsWith("Not allowed")) message = "Your role does not allow this.";
   // the route belongs in the server log, not in what the person reads
   if (res.status >= 500) console.error("API call failed", { status: res.status, path, message });
-  throw new ApiError(res.status, message);
+  throw new ApiError(res.status, message, code);
 }
 
 /** Calls the calibration API from the server with the person's token (the Next.js app is the backend for the browser). */

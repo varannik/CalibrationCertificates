@@ -1,6 +1,6 @@
 import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import type { APIGatewayProxyEventV2WithJWTAuthorizer, APIGatewayProxyStructuredResultV2 } from "aws-lambda";
+import type { APIGatewayProxyEventV2WithJWTAuthorizer } from "aws-lambda";
 import { randomUUID } from "node:crypto";
 import { authorize, Forbidden } from "../shared/authz";
 import { ask, readTurns } from "../shared/ask";
@@ -11,6 +11,8 @@ import { HttpError, badRequest, conflict, isoDate, json, notFound, optionalStrin
 import { logger } from "../shared/logger";
 import { principalFromClaims, type Principal } from "../shared/principal";
 import { todayInDubai } from "../shared/sites";
+import { peopleRoutes } from "./people";
+import type { Result, Route } from "./route";
 
 // Presigned URLs carry only the checksum we ask for; the SDK's automatic CRC32 would break browser uploads
 const s3 = new S3Client({ requestChecksumCalculation: "WHEN_REQUIRED" });
@@ -24,14 +26,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HEX64 = /^[0-9a-f]{64}$/i;
 
 type Event = APIGatewayProxyEventV2WithJWTAuthorizer;
-type Result = APIGatewayProxyStructuredResultV2;
-interface Ctx {
-  who: Principal;
-  params: Record<string, string>;
-  query: Record<string, string | undefined>;
-  body: () => Record<string, unknown>;
-}
-type Handler = (ctx: Ctx) => Promise<Result>;
 
 const id = (v: string | undefined) => {
   if (!v || !UUID.test(v)) throw notFound();
@@ -120,7 +114,7 @@ async function siteRecord(d: Db, site: string) {
 
 // ---------------------------------------------------------------- routes
 
-const routes: [string, RegExp, Handler][] = [
+const routes: Route[] = [
   ["GET", /^\/v1\/me$/, async ({ who }) => {
     if (who.name || who.email) {
       await db(who, (d) =>
@@ -534,6 +528,9 @@ const routes: [string, RegExp, Handler][] = [
     const columns = ["tag", "unit", "area", "type", "description", "make", "range_text", "units", "serial", "class", "interval_months", "last_calibrated", "due_on", "certificate_no", "laboratory", "certificate_version"];
     return text(200, toCsv(rows, columns), "text/csv; charset=utf-8", `calibration-register-${site}.csv`);
   }],
+
+  // The People page, for the super admin only (services/api/people.ts)
+  ...peopleRoutes,
 ];
 
 // ---------------------------------------------------------------- entry point
@@ -545,7 +542,8 @@ export const handler = async (event: Event): Promise<Result> => {
 
   try {
     const who = principalFromClaims(event.requestContext.authorizer?.jwt?.claims as Record<string, unknown> | undefined);
-    if (who.roles.length === 0 || who.sites.length === 0) return json(403, { message: "Your account has no calibration role or site yet" });
+    // the super admin may have no role or site of their own and still manage people; Cedar still checks every route
+    if (!who.admin && (who.roles.length === 0 || who.sites.length === 0)) return json(403, { message: "Your account has no calibration role or site yet" });
     for (const [m, pattern, run] of routes) {
       if (m !== method) continue;
       const match = pattern.exec(path);
@@ -559,7 +557,7 @@ export const handler = async (event: Event): Promise<Result> => {
     }
     return json(404, { message: "No such route" });
   } catch (err) {
-    if (err instanceof HttpError) return json(err.status, { message: err.message });
+    if (err instanceof HttpError) return json(err.status, { message: err.message, ...(err.code ? { code: err.code } : {}) });
     if (err instanceof Forbidden) return json(403, { message: err.message });
     logger.error("Unhandled error", { error: err as Error, method, path });
     return json(500, { message: "Something went wrong; the error has been logged" });

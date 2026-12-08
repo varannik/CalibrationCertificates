@@ -4,14 +4,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { ROOT, loadConfig } from "../lib/config";
+import { ROOT, loadConfig, type EnvConfig } from "../lib/config";
 import { buildPlatform } from "../lib/platform";
+import { PEOPLE_ACTIONS } from "../lib/stacks/api-stack";
 
 /** Synthesizes one environment with the project's feature flags; Lambda bundling is skipped to keep tests fast. */
-function synth(env: "dev" | "prod") {
+function synth(env: "dev" | "prod", change: Partial<EnvConfig> = {}) {
   const { context } = JSON.parse(readFileSync(path.join(ROOT, "cdk.json"), "utf8"));
   const app = new App({ context: { ...context, "aws:cdk:bundling-stacks": [] } });
-  buildPlatform(app, loadConfig(env));
+  buildPlatform(app, { ...loadConfig(env), ...change });
   app.synth(); // cdk-nag runs here as a validation plugin: an unacknowledged finding throws
   const stack = (id: string) => Template.fromStack(app.node.findChild(id) as Stack);
   return { stack };
@@ -68,7 +69,27 @@ describe("dev environment", () => {
   it("validates Cedar policies strictly in Verified Permissions", () => {
     const api = stack("api");
     api.hasResourceProperties("AWS::VerifiedPermissions::PolicyStore", { ValidationSettings: { Mode: "STRICT" } });
-    assert.equal(Object.keys(api.findResources("AWS::VerifiedPermissions::Policy")).length, 11);
+    assert.equal(Object.keys(api.findResources("AWS::VerifiedPermissions::Policy")).length, 13);
+  });
+
+  it("lets the API manage people only in its own user pool, and has a super admin group", () => {
+    type Policy = { Properties: { PolicyDocument: { Statement: { Action: string | string[]; Resource: unknown }[] } } };
+    const statements = Object.values(stack("api").findResources("AWS::IAM::Policy"))
+      .flatMap((p) => (p as Policy).Properties.PolicyDocument.Statement)
+      .filter((s) => [s.Action].flat().some((a) => a.startsWith("cognito-idp:")));
+    assert.equal(statements.length, 1);
+    assert.deepEqual([statements[0].Action].flat().sort(), PEOPLE_ACTIONS.map((a) => `cognito-idp:${a}`).sort());
+    assert.doesNotMatch(JSON.stringify(statements[0].Resource), /\*/);
+    stack("identity").hasResourceProperties("AWS::Cognito::UserPoolGroup", { GroupName: "calib.admin" });
+    stack("api").hasResourceProperties("AWS::Lambda::Function", {
+      Environment: { Variables: Match.objectLike({ USER_POOL_ID: Match.anyValue(), INVITE_SENDER: "" }) },
+    });
+  });
+
+  it("keeps Cognito's own email sender until an SES sender is ready", () => {
+    const pool = Object.values(stack("identity").findResources("AWS::Cognito::UserPool"))[0] as { Properties: { EmailConfiguration?: { EmailSendingAccount?: string } } };
+    assert.notEqual(pool.Properties.EmailConfiguration?.EmailSendingAccount, "DEVELOPER");
+    stack("identity").resourceCountIs("AWS::SES::EmailIdentity", 0);
   });
 
   it("lets the API call only Haiku 4.5 through the EU profile, for Ask, until Opus 5.5 is granted", () => {
@@ -177,5 +198,24 @@ describe("prod environment", () => {
     stack("ai").hasResourceProperties("AWS::Lambda::Function", {
       Environment: { Variables: Match.objectLike({ BEDROCK_MODEL_ID: "anthropic.claude-opus-5-5", BEDROCK_EFFORT: "medium" }) },
     });
+  });
+});
+
+describe("company email sender", () => {
+  const sender = "calibration@example.com";
+
+  it("creates the SES identity first and keeps Cognito's sender until it is marked ready", () => {
+    const identity = synth("dev", { senderEmail: sender }).stack("identity");
+    identity.hasResourceProperties("AWS::SES::EmailIdentity", { EmailIdentity: sender });
+    const pool = Object.values(identity.findResources("AWS::Cognito::UserPool"))[0] as { Properties: { EmailConfiguration?: unknown } };
+    assert.equal(pool.Properties.EmailConfiguration, undefined);
+  });
+
+  it("sends Cognito's emails through SES from the company address once ready", () => {
+    const { stack } = synth("dev", { senderEmail: sender, senderReady: true });
+    stack("identity").hasResourceProperties("AWS::Cognito::UserPool", {
+      EmailConfiguration: Match.objectLike({ EmailSendingAccount: "DEVELOPER", From: Match.stringLikeRegexp(sender) }),
+    });
+    stack("api").hasResourceProperties("AWS::Lambda::Function", { Environment: { Variables: Match.objectLike({ INVITE_SENDER: sender }) } });
   });
 });
