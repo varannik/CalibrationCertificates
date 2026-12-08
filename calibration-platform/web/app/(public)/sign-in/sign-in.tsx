@@ -147,7 +147,7 @@ export default function SignIn() {
       break;
     case "new-password":
       title = "Choose your password";
-      sub = "This is your first log-in, so replace the temporary password from the invitation email.";
+      sub = "This is your first log-in, so replace the temporary password you were given.";
       body = (
         <form onSubmit={(e) => send(e, { step: "new-password", password })}>
           {newPasswordFields}

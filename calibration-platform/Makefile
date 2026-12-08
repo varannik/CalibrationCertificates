@@ -96,10 +96,10 @@ seed: guard-prod ## Load the register CSV for SITE: an upsert on site and tag, l
 	  --payload '{"key":"seed/$(notdir $(SEED))","site":"$(SITE)"}' .out.json >/dev/null && jq -e '.ok' .out.json
 
 # ---------- people: Cognito users, while Entra ID is not connected ----------
-user: guard-prod ## Add a person or change their access: EMAIL=you@company.com ROLE=manager SITE=holcim (or all, or holcim,fujairah)
+user: guard-prod ## Add a person or change their access: EMAIL=you@company.com ROLE=manager SITE=holcim (or all, or holcim,fujairah); INVITE=manual prints the password instead of emailing it
 	@if [[ -z "$(EMAIL)" || -z "$(ROLE)" ]]; then \
-	  echo "usage: make user ENV=$(ENV) EMAIL=you@company.com ROLE=viewer|technician|quality|manager SITE=holcim|fujairah|all"; exit 1; fi
-	@ENV=$(ENV) REGION=$(REGION) PROFILE=$(PROFILE) scripts/users.sh set "$(EMAIL)" "$(ROLE)" "$(SITE)"
+	  echo "usage: make user ENV=$(ENV) EMAIL=you@company.com ROLE=viewer|technician|quality|manager SITE=holcim|fujairah|all [INVITE=manual]"; exit 1; fi
+	@ENV=$(ENV) REGION=$(REGION) PROFILE=$(PROFILE) INVITE=$(INVITE) scripts/users.sh set "$(EMAIL)" "$(ROLE)" "$(SITE)"
 
 users: ## List the people in the user pool with their status, role and sites
 	@ENV=$(ENV) REGION=$(REGION) PROFILE=$(PROFILE) scripts/users.sh list

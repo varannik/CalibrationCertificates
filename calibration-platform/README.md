@@ -87,8 +87,9 @@ run them by hand. Prod takes a cluster snapshot before applying any migration.
 4. **People**: without Entra metadata in the config, add each person with
    `make user ENV=dev EMAIL=name@company.com ROLE=manager SITE=holcim`. ROLE is viewer, technician, quality or
    manager. SITE is holcim, fujairah, all, or a list such as `holcim,fujairah`. Cognito emails a temporary password
-   (from no-reply@verificationemail.com, valid 7 days); at first sign-in the person sets a password and an
-   authenticator app. Run the same command to change someone's access; `make users` lists everyone. With Entra, give
+   (from no-reply@verificationemail.com, valid 7 days); add `INVITE=manual` to send no email and print the password
+   for you to hand over instead (run it again before first sign-in for a fresh one). At first sign-in the person sets a
+   password and scans a QR code with an authenticator app. Run the same command to change someone's access; `make users` lists everyone. With Entra, give
    the group names (`calib.role.manager`, `calib.site.holcim`) as app role values instead.
 5. **Pipeline**: `infra/config/pipeline.json` names the repository (`varannik/CalibrationCertificates`), the folder
    this project sits in (`projectDir`), and the CodeConnections connection (`CalibrationCertificates`, eu-west-2). The
