@@ -215,7 +215,9 @@ function draw() {
   }
   const mark = (d, label, short, anchor, col, dash, line) => { const x = X(d), ty = line ? 15 : 33; parts.push(`<line x1="${x}" y1="${ty + 4}" x2="${x}" y2="${H - 24}" stroke="${col}" stroke-width="1.5"${dash ? ' stroke-dasharray="4 4"' : ''}/><text x="${anchor === 'end' ? x - 5 : x + 5}" y="${ty}" text-anchor="${anchor}" class="gl">${esc(narrow ? short : label)}</text>`); };
   mark(T, 'Today', 'Today', 'start', 'var(--head)', false, true);
-  mark(CR15, 'CR 15/2026 deadline', 'CR 15', AUDIT && AUDIT < CR15 ? 'start' : 'end', 'var(--mute)', true);
+  // too close to Today to fit its label on the left: the label moves up beside Today's, so neither line crosses it
+  const tight = X(CR15) - X(T) < 160;
+  mark(CR15, 'CR 15/2026 deadline', 'CR 15', tight || (AUDIT && AUDIT < CR15) ? 'start' : 'end', 'var(--mute)', true, tight);
   if (AUDIT) mark(AUDIT, 'Audit', 'Audit', AUDIT < CR15 ? 'end' : 'start', 'var(--acc)', true);
   HITS = {};
   RULES.forEach((R, gi) => {

@@ -313,7 +313,9 @@ function layout() {
   if (!GL) return;
   const W = stage.clientWidth, narrow = W < 480, top = focus.kind === 'root';
   const duo = getComputedStyle($('duo')).gridTemplateColumns.trim().split(/\s+/).length > 1;
-  const H = !narrow ? Math.round(Math.max(520, Math.min(700, innerHeight - 290))) : Math.round(top ? W * 2.05 : W * 1.04);
+  // wide screens: as tall as the window allows with the date controls and the colour key still in view
+  const room = innerHeight - (stage.getBoundingClientRect().top + scrollY) - $('time').offsetHeight - $('legend').offsetHeight - 50;
+  const H = !narrow ? Math.round(Math.max(380, Math.min(700, room))) : Math.round(top ? W * 2.05 : W * 1.04);
   stage.style.height = H + 'px';
   R3.setSize(W, H, false);
   cam.aspect = W / H; cam.position.set(0, 0, (H / 2) / Math.tan(15 * Math.PI / 180)); cam.lookAt(0, 0, 0); cam.updateProjectionMatrix();
@@ -434,6 +436,8 @@ if (GL) {
     io.observe(stage);
     let lw = stage.clientWidth;
     const ro = new ResizeObserver(() => { if (STOP.signal.aborted) return; if (stage.clientWidth !== lw) { lw = stage.clientWidth; layout(); } });
+    let lh = innerHeight; // the stage height follows the window's height too
+    addEventListener('resize', () => { if (innerHeight === lh || stage.clientWidth < 480) return; lh = innerHeight; layout(); }, { signal: STOP.signal });
     ro.observe(stage);
     STOP.signal.addEventListener('abort', () => { ro.disconnect(); io.disconnect(); });
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => circles.forEach(C => C.labels.forEach(l => { l.w = 0; })));
@@ -1014,7 +1018,6 @@ function setOff(v) {
   off = Math.max(0, Math.min(maxOff, v)); day.value = off; day.style.setProperty('--p', (off / maxOff * 100) + '%');
   $('dOut').textContent = off ? fmt(VD()) : `today, ${fmtS(T0)}`;
   dPick.value = iso(VD());
-  $('liveTxt').textContent = off ? `Looking ahead ${pl(off, 'day')}` : `Register as of ${fmt(T0)}`;
   circles.forEach(C => { if (!C.leaving) { targets(C); recolor(C); if (C.labels.length) labelText(C); } });
   if (M3) recolorPins();
   panel();

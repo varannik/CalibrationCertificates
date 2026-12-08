@@ -72,7 +72,7 @@
 .advisor-root .legend svg{flex:none}
 .advisor-root .fig{position:relative;margin-top:8px}
 .advisor-root .fig svg{display:block;width:100%;height:100%}
-.advisor-root .fig svg text{font:13px var(--font-geist),Geist,system-ui,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--card);stroke-width:4px}
+.advisor-root .fig svg text{font:13px var(--font-geist),Geist,system-ui,sans-serif;fill:var(--ink)}
 .advisor-root .fig svg .gl{font-weight:600;fill:var(--head)}
 .advisor-root .fig svg .mut{fill:var(--mute)}
 .advisor-root .fig svg .hit{cursor:pointer}
