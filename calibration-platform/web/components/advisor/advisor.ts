@@ -3,7 +3,7 @@
 // imperative three.js code kept close to the original so the two stay comparable.
 
 export type AdvisorRow = [tag: string, unit: string, area: string, type: string, desc: string, make: string, range: string, units: string, serial: string, cls: string, cal: string, due: string];
-export interface AdvisorOptions { rows: AdvisorRow[]; audit: string | null; ask: ((messages: { role: "user" | "assistant"; content: string }[]) => Promise<string>) | null }
+export interface AdvisorOptions { rows: AdvisorRow[]; audit: string | null; siteName?: string; ask: ((messages: { role: "user" | "assistant"; content: string }[]) => Promise<string>) | null }
 
 /** Fills root with the briefing, the suggested dates, the groups and the chat; returns a cleanup. */
 export function mountAdvisor(SEC, OPTS) {
@@ -18,13 +18,14 @@ const P = s => new Date(s + 'T00:00:00');
 const addD = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const addM = (d, m) => { const t = new Date(d.getFullYear(), d.getMonth() + m, 1); t.setDate(Math.min(d.getDate(), new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate())); return t; };
 const work = d => d.getDay() === 6 ? addD(d, 2) : d.getDay() === 0 ? addD(d, 1) : d;   // UAE weekend: Saturday and Sunday
-const fmt = d => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-const fmtS = d => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+// an instrument added on the register without a calibration has no dates: they read "not recorded"
+const fmt = d => d && !isNaN(d) ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'not recorded';
+const fmtS = d => d && !isNaN(d) ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : 'not recorded';
 const pl = (n, w, ws) => `${n} ${n === 1 ? w : ws || w + 's'}`;
 let AUDIT = null;   // audit day: entered on the page and kept in its shared data; none until someone sets it
 const CR15 = P('2027-04-01');
 const ROWS = OPTS.rows.map(([tag, unit, area, type, desc, make, range, units, serial, cls, cal, due]) => ({ tag, unit, area, type, desc, make, range, units, serial, cls, cal, due }));
-const UNIT = { C: 'Carbon Capture', L: 'Liquefaction' };
+const UNIT = { C: 'Carbon Capture', L: 'Liquefaction', F: 'CO₂ injection' };
 const CLS = { S1: 'Gas detection', S2: 'Pressure relief', M: 'CO₂ accounting', Q: 'Product quality', A: 'Analyser', P: 'Process', I: 'Indication only' };
 
 /* sources named in the report and notes */
@@ -119,9 +120,20 @@ const RULES = [
   { id: 'pg', label: 'Pressure gauges', makes: 'General Gauges 11, LA 1', cls: 'I', start: 12, step: 24, ceil: 24, lead: 30, tick: 0, m: r => r.type === 'Pressure Gauge',
     checks: 'None needed for indication only.',
     basis: [['Practice', '12 months is typically suggested; low-cost gauges are replaced rather than recalibrated.', ['ashcroft', 'wikagauge']], ['Policy', 'Any gauge used to confirm isolation or depressurisation stays at 12 months.', ['report']]] },
+  /* instruments added on the register page with a make the report did not cover: the class's cautious default until
+     the maker's figure is on file */
+  { id: 'odet', label: 'Other gas detectors', makes: 'makes the report does not cover', cls: 'S1', start: 4, step: 6, ceil: 6, lead: 7, seq: true, tick: 1, m: r => r.type === 'Detector',
+    checks: 'Monthly response test with calibration gas and a yearly test of alarms and beacons.',
+    basis: [['Code', 'BG RCI T 023 applies whatever the make: functional check at most every 4 months; restart with two checks 4 weeks apart.', ['t023']], ['Maker', 'No interval on file for this make yet; add the maker\'s figure to the advisor when it is known.', ['report']]] },
+  { id: 'opt', label: 'Other pressure transmitters', makes: 'makes the report does not cover', cls: 'P', start: 12, step: 24, ceil: 24, lead: 21, tick: 0, m: r => /Pressure Transmitter/.test(r.type),
+    checks: 'Compare with redundant tags or DCS readings.',
+    basis: [['Policy', 'Process class: 12 months, 24 after a clean history, until the maker\'s stability figure is on file.', ['report']], ['Maker', 'Smart transmitters often justify longer intervals from their stability specification.', ['emerson']]] },
+  { id: 'oth', label: 'Other instruments', makes: 'types and makes the report does not cover', cls: 'P', start: 12, step: 24, ceil: 24, lead: 21, tick: 0, m: () => true,
+    checks: 'Compare with neighbouring readings.',
+    basis: [['Policy', 'No rule for this type and make yet: the process class\'s 12 months until there is a history.', ['report']]] },
 ];
 const ruleOf = r => RULES.find(R => R.m(r));
-ROWS.forEach(r => { r.R = ruleOf(r); if (!r.R) console.error('No rule for', r.tag); });
+ROWS.forEach(r => { r.R = ruleOf(r); });   // the last rule takes anything, so every instrument has one
 
 /* register checks: shared and missing serials, the detector range */
 const bySerial = {};
@@ -153,9 +165,10 @@ let PL = [];
 function plan() {
   const T1 = addM(new Date(T.getFullYear(), T.getMonth(), 1), 14);
   PL = ROWS.map(r => {
-    const R = r.R, cal = P(r.cal), reg = P(r.due), pol = addM(cal, R.start);
+    const R = r.R, cal = r.cal ? P(r.cal) : null, reg = r.due ? P(r.due) : null, pol = cal ? addM(cal, R.start) : null;
     let state, by;
-    if (reg < T) { state = 'now'; by = work(addD(T, 7)); } else if (pol < T) { state = 'now'; by = work(addD(T, R.lead)); } else { by = work(pol); state = by <= addD(T, 30) ? 'soon' : 'later'; }
+    /* never calibrated, or past the register date: within the week */
+    if (!cal || !reg || reg < T) { state = 'now'; by = work(addD(T, 7)); } else if (pol < T) { state = 'now'; by = work(addD(T, R.lead)); } else { by = work(pol); state = by <= addD(T, 30) ? 'soon' : 'later'; }
     let pulled = false;
     if (OPT.audit && AUDIT && by > AUDIT && by <= addD(AUDIT, 45)) { by = work(addD(AUDIT, -14)); pulled = true; if (state === 'later' && by <= addD(T, 30)) state = 'soon'; }
     const wave = OPT.stagger && WAVE.has(r.tag) ? WAVE.get(r.tag) : 0;
@@ -193,7 +206,7 @@ function brief() {
   const cor = PL.filter(p => p.R.id === 'cor');
   if (cor.length) acts.push(`<li><span><b>CO₂ accounting meters.</b> ${esc(cor.map(p => `${p.r.tag} ${fmtS(p.by)}`).join(', '))}. Isometric allows no more than 12 months; start monthly Heartbeat checks now so a failure puts weeks, not a year, in doubt.</span>${chipFor(cor, 'Next')}</li>`);
   const miss = ROWS.filter(r => !r.serial).length, dup = ROWS.filter(r => r.flags.some(f => /Same serial/.test(f))).map(r => r.tag);
-  acts.push(`<li><span><b>Register.</b> ${pl(miss, 'record has', 'records have')} no serial number${dup.length ? `; ${esc(dup.join(' and '))} share a serial, so one entry is wrong` : ''}; confirm the 0–1,000 ppm range on the CO₂ detectors.</span><span class="chip">Before the next certificate</span></li>`);
+  acts.push(`<li><span><b>Register.</b> ${pl(miss, 'record has', 'records have')} no serial number${dup.length ? `; ${esc(dup.join(' and '))} share a serial, so one entry is wrong` : ''}${co2.length ? '; confirm the 0–1,000 ppm range on the CO₂ detectors' : ''}.</span><span class="chip">Before the next certificate</span></li>`);
   $('#acts').innerHTML = acts.join('');
   $('#deadlines').innerHTML = `<span><b>${esc(fmt(CR15))}</b> about when Cabinet Resolution 15/2026 must be met, if its reported 1 Apr 2026 start holds</span>${AUDIT ? `<span><b>${esc(fmt(AUDIT))}</b> audit</span>` : '<span>No audit date set yet; a quality engineer or manager enters it on the Overview</span>'}`;
 }
@@ -201,9 +214,11 @@ function brief() {
 /* ---------- the timeline ---------- */
 const chart = $('#chart'), tip = $('#tip');
 let HITS = {};
+const used = () => RULES.filter(R => PL.some(p => p.R === R));   // a site's register covers only some of the rules
 function draw() {
   const W = chart.clientWidth; if (!W) return;
-  const narrow = W < 640, LW = narrow ? 0 : 236, top = 50, rowH = narrow ? 54 : 34, H = top + RULES.length * rowH + 30;
+  const USED = used();
+  const narrow = W < 640, LW = narrow ? 0 : 236, top = 50, rowH = narrow ? 54 : 34, H = top + USED.length * rowH + 30;
   chart.style.height = H + 'px';
   const t0 = new Date(T.getFullYear(), T.getMonth(), 1), t1 = PL[0].T1, x0 = LW + 14, x1 = W - 14;
   const X = d => x0 + (d - t0) / (t1 - t0) * (x1 - x0);
@@ -220,7 +235,7 @@ function draw() {
   mark(CR15, 'CR 15/2026 deadline', 'CR 15', tight || (AUDIT && AUDIT < CR15) ? 'start' : 'end', 'var(--mute)', true, tight);
   if (AUDIT) mark(AUDIT, 'Audit', 'Audit', AUDIT < CR15 ? 'end' : 'start', 'var(--acc)', true);
   HITS = {};
-  RULES.forEach((R, gi) => {
+  USED.forEach((R, gi) => {
     const yT = top + gi * rowH, y = narrow ? yT + rowH - 17 : yT + rowH / 2, ps = PL.filter(p => p.R === R);
     if (gi % 2) parts.push(`<rect x="0" y="${yT}" width="${W}" height="${rowH}" fill="var(--soft)" opacity=".45"/>`);
     const lab = `${R.label} (${ps.length})`;
@@ -255,7 +270,7 @@ const ro = new ResizeObserver(() => draw()); ro.observe(chart);
 const months = n => n === 1 ? 'monthly' : `${n} months`;
 function groups() {
   const open = new Set([...SEC.querySelectorAll('.grp[open]')].map(d => d.id));
-  $('#groups').innerHTML = RULES.map(R => {
+  $('#groups').innerHTML = used().map(R => {
     const ps = PL.filter(p => p.R === R).sort((a, b) => a.by - b.by || a.r.tag.localeCompare(b.r.tag));
     const lo = ps[0].by, hi = ps[ps.length - 1].by, now = ps.filter(p => p.state === 'now').length;
     const st = now ? 'now' : ps.some(p => p.state === 'soon') ? 'soon' : 'later';
@@ -280,7 +295,7 @@ const WEIGH = [
 ];
 $('#weigh').innerHTML = WEIGH.map(([h, t, s]) => `<div><h3>${esc(h)}</h3><p>${esc(t)} ${srcLinks(s)}</p></div>`).join('');
 $('#srcs').innerHTML = Object.values(SRC).filter(s => s[1]).map(([n, u]) => `<li><a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a></li>`).join('') + '<li>Calibration certificate validity report and its five research notes (project docs)</li>';
-$('#foot').textContent = `Dates are worked out today, ${fmt(T)}, from the Holcim register (${ROWS.length} instruments, all on a 12-month interval). Suggested intervals are the report's synthesis, not quotations; where a maker publishes nothing, the page says so. The audit date is the one a quality engineer entered on the Overview.`;
+$('#foot').textContent = `Dates are worked out today, ${fmt(T)}, from the ${OPTS.siteName || 'site'} register (${pl(ROWS.length, 'instrument')}). Suggested intervals are the report's synthesis, not quotations; where a maker publishes nothing, the page says so. The audit date is the one a quality engineer entered on the Overview.`;
 
 /* ---------- options ---------- */
 SEC.querySelectorAll('.opt').forEach(b => b.addEventListener('click', () => {

@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { ADVISOR_HTML } from "@/components/advisor/markup";
 import { mountAdvisor, type AdvisorRow } from "@/components/advisor/advisor";
+import { siteLabel } from "@/lib/calib";
 import { askAdvisor } from "../actions";
 import "@/components/advisor/advisor.css";
 
@@ -15,6 +16,7 @@ export default function AdvisorView({ site, rows, audit }: { site: string; rows:
     const stop = mountAdvisor(el, {
       rows,
       audit,
+      siteName: siteLabel(site),
       ask: async (messages: { role: "user" | "assistant"; content: string }[]) => {
         const r = await askAdvisor(site, messages);
         if (!r.ok) throw new Error(r.error);
