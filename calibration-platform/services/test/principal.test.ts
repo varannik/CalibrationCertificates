@@ -54,9 +54,17 @@ describe("pre-token claims", () => {
     return out.response.claimsAndScopeOverrideDetails.accessTokenGeneration.claimsToAddOrOverride;
   };
 
-  it("adds app_admin for the calib.admin group, alongside the person's own role and sites", async () => {
-    const claims = await run(["calib.admin", "calib.role.quality", "calib.site.holcim"]);
-    assert.equal(claims.app_admin, "true");
+  it("gives the calib.admin group app_admin and every role at every site, whatever their own role and sites", async () => {
+    for (const groups of [["calib.admin", "calib.role.viewer", "calib.site.holcim"], ["calib.admin"]]) {
+      const claims = await run(groups);
+      assert.equal(claims.app_admin, "true");
+      assert.equal(claims.app_roles, "viewer technician quality manager");
+      assert.equal(claims.app_sites, "holcim fujairah");
+    }
+  });
+
+  it("leaves everyone else with their own role and sites", async () => {
+    const claims = await run(["calib.role.quality", "calib.site.holcim"]);
     assert.equal(claims.app_roles, "quality");
     assert.equal(claims.app_sites, "holcim");
   });

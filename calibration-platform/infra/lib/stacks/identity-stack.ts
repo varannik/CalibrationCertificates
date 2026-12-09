@@ -89,11 +89,12 @@ export class IdentityStack extends Stack {
     // Groups give the same claims to people created in Cognito (dev and test, or before Entra is connected)
     for (const role of ROLES) new cognito.CfnUserPoolGroup(this, `Role-${role}`, { userPoolId: pool.userPoolId, groupName: `calib.role.${role}` });
     for (const site of [...cfg.sites, "all"]) new cognito.CfnUserPoolGroup(this, `Site-${site}`, { userPoolId: pool.userPoolId, groupName: `calib.site.${site}` });
-    // The environment's one super admin, who manages people on the People page. Only `make admin` puts anyone in it.
+    // The environment's super admins, up to three: they manage people on the People page and hold every role at every
+    // site. Only `make admin` puts anyone in it.
     new cognito.CfnUserPoolGroup(this, "SuperAdmin", {
       userPoolId: pool.userPoolId,
       groupName: "calib.admin",
-      description: "The super admin: manages people on the People page. Set with make admin; the app never changes it.",
+      description: "Super admins, up to three: manage people on the People page, every role at every site. Set with make admin; the app never changes it.",
     });
 
     const providers: cognito.UserPoolClientIdentityProvider[] = [];

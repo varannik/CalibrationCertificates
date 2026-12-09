@@ -5,7 +5,7 @@ import type { Entities } from "@cedar-policy/cedar-wasm/nodejs";
 
 type Res =
   | { type: "Site" | "Instrument" | "CertificateVersion" | "Recommendation" | "CalibrationReview"; site: string; uploadedBy?: string; recordedBy?: string; user?: undefined }
-  | { type: "Person"; user: string; site?: undefined; uploadedBy?: undefined; recordedBy?: undefined }
+  | { type: "Person"; user: string; admin?: boolean; site?: undefined; uploadedBy?: undefined; recordedBy?: undefined }
   | { type: "Directory"; site?: undefined; uploadedBy?: undefined; recordedBy?: undefined; user?: undefined };
 
 function decide(user: { id: string; roles: string[]; sites: string[]; admin?: boolean }, action: string, res: Res) {
@@ -17,7 +17,7 @@ function decide(user: { id: string; roles: string[]; sites: string[]; admin?: bo
       uid: resourceUid,
       attrs: res.type === "CertificateVersion" ? { site: res.site, uploadedBy: { __entity: { type: "Calibration::User", id: res.uploadedBy ?? "nobody" } } }
         : res.type === "CalibrationReview" ? { site: res.site, recordedBy: { __entity: { type: "Calibration::User", id: res.recordedBy ?? "nobody" } } }
-        : res.type === "Person" ? { user: { __entity: { type: "Calibration::User", id: res.user } } }
+        : res.type === "Person" ? { user: { __entity: { type: "Calibration::User", id: res.user } }, admin: res.admin ?? false }
         : res.type === "Directory" ? {}
         : { site: res.site },
       parents: [],
@@ -110,7 +110,7 @@ describe("Cedar policies", () => {
     assert.equal(decide(tech, "ReviewCalibration", review("someone")), "deny");
   });
 
-  it("lets only the super admin manage people", () => {
+  it("lets only super admins manage people", () => {
     const superAdmin = { id: "boss", roles: [], sites: [], admin: true };
     const people: Res = { type: "Directory" };
     const ravi: Res = { type: "Person", user: "tech" };
@@ -131,6 +131,15 @@ describe("Cedar policies", () => {
       assert.equal(decide(superAdmin, action, self), "deny", action);
     }
     assert.equal(decide(superAdmin, "ChangeAccess", self), "allow");
+  });
+
+  it("keeps super admins from locking each other out, but lets them set each other's role and sites", () => {
+    const superAdmin = { id: "boss", roles: ["viewer", "technician", "quality", "manager"], sites: ["holcim", "fujairah"], admin: true };
+    const other: Res = { type: "Person", user: "boss2", admin: true };
+    for (const action of ["ResetPassword", "ResetAuthenticator", "SignOutPerson", "DisablePerson", "DeletePerson"]) {
+      assert.equal(decide(superAdmin, action, other), "deny", action);
+    }
+    for (const action of ["ChangeAccess", "EnablePerson"]) assert.equal(decide(superAdmin, action, other), "allow", action);
   });
 
   it("never allows deleting history or certificate versions", () => {

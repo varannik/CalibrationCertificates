@@ -33,7 +33,7 @@ function finding(list: Instrument[], c: ReturnType<typeof counts>, sites: string
 
 async function OverviewContent() {
   const { me, chosen, sites, instruments, records } = await dashboardContext();
-  // a super admin with no site of their own has no register to show: People is their page
+  // a super admin has every site; only a token from before that can have none, and then People is their page
   if (me.admin && !me.sites.length) redirect("/dashboard/people");
   const today = await todayAt();
   const c = counts(instruments, today);

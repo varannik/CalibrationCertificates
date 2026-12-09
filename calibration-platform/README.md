@@ -67,9 +67,10 @@ make seed ENV=dev SITE=holcim    # load db/seed/register.csv
 make user ENV=dev EMAIL=a@b.com ROLE=manager SITE=holcim   # add a person, or change their role and sites
 make users ENV=dev               # everyone in the user pool, with role and sites
 make user-remove ENV=dev EMAIL=a@b.com   # end their sessions and disable the account (DELETE=yes deletes it); make user-enable undoes a disable
-make admin ENV=dev EMAIL=a@b.com # the environment's one super admin, who manages people on the People page; no EMAIL shows who it is
+make admin ENV=dev EMAIL=a@b.com # add a super admin (up to 3): People page, every role at every site; no EMAIL shows who they are
+make admin-remove ENV=dev EMAIL=a@b.com  # stop them being a super admin and sign them out; their own role and sites apply again
 make web ENV=dev                 # the web app on http://localhost:3000, signing in through dev Cognito, data from the dev API
-make web-demo                    # the dashboard on http://localhost:3000 with sample data and no AWS; /api/dev/role?r=technician switches role (r=admin: the super admin)
+make web-demo                    # the dashboard on http://localhost:3000 with sample data and no AWS; /api/dev/role?r=technician switches role (r=admin: a super admin)
 make smoke ENV=dev
 make logs ENV=dev F=api          # api, migrate, seed, pre-token, due-check, audit-planner, briefing, malware-result
 make pipeline                    # create the pipeline once; it then updates itself from main
@@ -95,14 +96,16 @@ area is therefore a code change in both files, and `npm test -w services` fails 
    certificates must be in us-east-1).
 2. **Bedrock**: confirm Claude Opus 5.5 is enabled for the account in eu-west-2.
 3. **Deploy dev**: `make deploy ENV=dev`, then `make seed ENV=dev SITE=holcim` and `make smoke ENV=dev`.
-4. **People**: each environment has one super admin, set only from a terminal. Add yourself with `make user` (below),
-   then run `make admin ENV=dev EMAIL=you@company.com`; it changes nothing else about the account, and whoever held it
-   before is taken out and signed out. After your next log-in, **People** appears above your name in the menu, with a
+4. **People**: each environment has up to three super admins, set only from a terminal. Add yourself with `make user`
+   (below), then run `make admin ENV=dev EMAIL=you@company.com`; `make admin` with no EMAIL lists them, and
+   `make admin-remove` takes one off and signs them out. A super admin holds every role at every site, so they can do
+   anything any user can; the four-eyes rules still apply to them as a person (no approving their own upload). Their own
+   role and sites are kept and apply again if they stop being a super admin. After your next log-in, **People** appears above your name in the menu, with a
    DEV, TEST or PROD badge. There you invite people (welcome email, or a password shown once to hand over), set each
    person's role and sites, your own included, give a new temporary password, sign someone out everywhere, and disable,
    enable or delete accounts. Every change is kept in an append-only log (Activity). Disable, delete and a lost
-   authenticator ask for a log-in within the last 15 minutes, and you can't lock yourself out: no password, sign-out,
-   disable or delete on your own account. A lost or replaced phone gives the person a fresh account with the same email,
+   authenticator ask for a log-in within the last 15 minutes, and super admins can't lock themselves or each other out:
+   no password, sign-out, disable or delete on a super admin's account (take them off with `make admin-remove` first). A lost or replaced phone gives the person a fresh account with the same email,
    role and sites: Cognito can't clear an authenticator in a pool that requires MFA. A new account counts as a different
    person for the four-eyes rule, so it waits until their uploads awaiting approval and open reviews are decided (delete
    waits for the same). The terminal commands stay as the backup. Without Entra metadata in the config, add each person with

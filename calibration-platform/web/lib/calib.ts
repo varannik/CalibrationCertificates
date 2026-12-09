@@ -10,7 +10,7 @@ export interface Me {
   sites: string[];
   name?: string;
   email?: string;
-  /** This environment's one super admin (set with make admin): sees People in the menu. */
+  /** One of this environment's super admins (up to three, set with make admin): sees People in the menu, and holds every role at every site. */
   admin?: true;
   /** When they last entered their password and code, in seconds since 1970. */
   authTime?: number;

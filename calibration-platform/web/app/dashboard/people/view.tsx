@@ -112,7 +112,7 @@ function shown(field: string, v: unknown): string {
   if (v === null || v === undefined || v === "") return "none";
   if (field === "role") return ROLE_LABEL[v as Role] ?? String(v);
   if (field === "sites") return v === "all" ? "All sites" : String(v).split(", ").map(siteLabel).join(", ");
-  if (field === "delivery") return v === "manual" ? "handed over by the super admin" : "sent by email";
+  if (field === "delivery") return v === "manual" ? "handed over by a super admin" : "sent by email";
   return String(v);
 }
 
@@ -255,7 +255,8 @@ function PersonList({ people, selected, onSelect, today }: { people: Person[]; s
     const s = q.trim().toLowerCase();
     return people
       .filter((p) => show === "all" || (show === "active" ? p.status === "active" || p.status === "external" : show === "waiting" ? p.status === "invited" || p.status === "expired" : p.status === "disabled"))
-      .filter((p) => role === "all" || (role === "none" ? !p.role : p.role === role))
+      // a super admin holds every role, so every role's filter shows them
+      .filter((p) => role === "all" || (role === "none" ? !p.role && !p.admin : p.admin || p.role === role))
       .filter((p) => !s || [p.email, p.name ?? ""].some((v) => v.toLowerCase().includes(s)));
   }, [people, q, show, role]);
   return (
@@ -288,7 +289,9 @@ function PersonList({ people, selected, onSelect, today }: { people: Person[]; s
                   <span className="pt"><b>{nameOf(p)}{p.you && <em className="chip">you</em>}{p.admin && <em className="chip sa">Super admin</em>}</b><small>{p.email}</small></span>
                 </span>
               </span>
-              <span className="a">{p.role ? ROLE_LABEL[p.role] : <span className="gap">No access</span>}<small>{p.role ? sitesText(p.sites) : "No role or site"}</small></span>
+              {p.admin
+                ? <span className="a">Every role<small>All sites, as super admin</small></span>
+                : <span className="a">{p.role ? ROLE_LABEL[p.role] : <span className="gap">No access</span>}<small>{p.role ? sitesText(p.sites) : "No role or site"}</small></span>}
               <span className="c"><span className={`pill ${STATUS[p.status].cls}`}>{STATUS[p.status].text}</span></span>
               <span className="d">{p.lastSeen ? ago(p.lastSeen, today) : "Never"}</span>
             </button>
@@ -370,9 +373,13 @@ function AccessEditor({ person: p, sites, onToast }: { person: Person; sites: st
       <h3>Access</h3>
       <RolePicker value={role} onChange={setRole} name={`role-${p.id}`} />
       <SitePicker sites={sites} value={chosen} onChange={setChosen} />
-      {p.you
-        ? <p className="hint">This is you. You can set your own role and sites; being super admin doesn&apos;t depend on them.</p>
-        : p.enabled && p.status !== "invited" && p.status !== "expired" && (
+      {p.admin && (
+        <p className="hint">
+          {p.you ? "You are a super admin, so you hold" : `${nameOf(p)} is a super admin, so they hold`} every role at every site. The role and
+          sites here apply only if <code>make admin-remove</code> takes {p.you ? "you" : "them"} off.
+        </p>
+      )}
+      {!p.you && p.enabled && p.status !== "invited" && p.status !== "expired" && (
           <label className="chk">
             <input type="checkbox" checked={end} onChange={(e) => setEnd(e.target.checked)} />
             <span>Sign them out so it applies now<em>otherwise at their next log-in, within an hour</em></span>
@@ -400,11 +407,13 @@ function AccountBox({ person: p, emailFrom, onToast, onGone }: { person: Person;
   const show = (d: Dialog) => { setErr(null); setHandover(null); setConfirm(""); setDelivery("email"); setOpen(d); };
   const close = () => { setOpen(null); setHandover(null); };
 
-  if (p.you) {
+  if (p.you || p.admin) {
     return (
       <div className="box">
         <h3>Account</h3>
-        <p className="hint">Your own password, authenticator, sessions and account can&apos;t be changed here, so you can&apos;t lock yourself out. To make someone else the super admin, run <code>make admin ENV=… EMAIL=…</code> in a terminal.</p>
+        {p.you
+          ? <p className="hint">Your own password, authenticator, sessions and account can&apos;t be changed here, so you can&apos;t lock yourself out. Super admins, up to three, are added with <code>make admin ENV=… EMAIL=…</code> and taken off with <code>make admin-remove</code> in a terminal.</p>
+          : <p className="hint">{nameOf(p)} is a super admin. Their password, authenticator, sessions and account can&apos;t be changed here, so super admins can&apos;t lock each other out. <code>make admin-remove ENV=… EMAIL=…</code> in a terminal takes them off; then they&apos;re managed here like anyone else.</p>}
       </div>
     );
   }
@@ -539,7 +548,7 @@ function PersonHistory({ events }: { events: AccessEvent[] }) {
       {events.map((e) => (
         <li key={e.id} className="ev" style={{ "--c": ACTION_COLOUR[e.action] ?? "#8b9c44" } as React.CSSProperties}>
           <div className="evh"><b>{ACTION_TEXT[e.action]}</b><time dateTime={e.occurred_at}>{fmtTime(e.occurred_at)}</time></div>
-          <div className="by">by {e.actor_name ?? "the super admin"}</div>
+          <div className="by">by {e.actor_name ?? "a super admin"}</div>
           <Changes changes={e.changes} />
         </li>
       ))}

@@ -37,7 +37,7 @@ export function Nav({ counts }: { counts: { overdue: number; approvals: number }
   );
 }
 
-/** People, for the super admin only: sits above the person card, apart from the four sections. */
+/** People, for super admins only: sits above the person card, apart from the four sections. */
 export function PeopleLink({ env }: { env: string }) {
   const on = usePathname().startsWith("/dashboard/people");
   return (

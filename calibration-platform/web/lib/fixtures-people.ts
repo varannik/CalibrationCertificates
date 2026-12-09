@@ -1,6 +1,6 @@
 /**
  * Development only (make web-demo): the People API in memory, with the same rules as services/api/people.ts and
- * Cedar policies 12 and 13: only the super admin, never against themselves for risky actions, a log-in within 15
+ * Cedar policies 12 and 13: only super admins, never against themselves or another super admin for risky actions, a log-in within 15
  * minutes before disable, delete or an authenticator reset, and delete only after disable with the email typed out.
  * Imported only by lib/fixtures.ts, which the production build leaves out.
  */
@@ -26,6 +26,7 @@ function seed() {
   });
   const accounts: Account[] = [
     a("u_admin", "lina.h@example.com", "Lina H.", "manager", "all", { admin: true, lastSeen: iso(d(0), "08:05") }),
+    a("u_admin2", "sara.p@example.com", "Sara P.", "quality", ["holcim"], { admin: true, lastSeen: iso(d(-1), "09:45") }),
     a("u_quality", "aisha.k@example.com", "Aisha K.", "quality", ["holcim"], { lastSeen: iso(d(0), "07:40") }),
     a("u_quality2", "daniel.r@example.com", "Daniel R.", "quality", ["fujairah"]),
     a("u_tech", "ravi.m@example.com", "Ravi M.", "technician", ["fujairah", "holcim"], { lastSeen: iso(d(-3), "11:10") }),
@@ -127,7 +128,7 @@ export function peopleFixture(method: string, url: URL, body: Record<string, unk
   if (!a) return json(404, { message: "No such person in this environment" });
   const self = a.sub === who.sub;
   const ACTION: Record<string, string> = { access: "ChangeAccess", password: "ResetPassword", authenticator: "ResetAuthenticator", "sign-out": "SignOutPerson", disable: "DisablePerson", enable: "EnablePerson", delete: "DeletePerson" };
-  if (!who.admin || (self && m.op !== "access" && m.op !== "enable")) return no(ACTION[m.op]);
+  if (!who.admin || ((self || a.admin) && m.op !== "access" && m.op !== "enable")) return no(ACTION[m.op]);
   if (["authenticator", "disable", "delete"].includes(m.op) && !recent) return relogin();
 
   switch (m.op) {

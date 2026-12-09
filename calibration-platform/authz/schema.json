@@ -14,7 +14,12 @@
           "attributes": { "site": { "type": "String" }, "uploadedBy": { "type": "Entity", "name": "User" } }
         }
       },
-      "Person": { "shape": { "type": "Record", "attributes": { "user": { "type": "Entity", "name": "User" } } } },
+      "Person": {
+        "shape": {
+          "type": "Record",
+          "attributes": { "user": { "type": "Entity", "name": "User" }, "admin": { "type": "Boolean" } }
+        }
+      },
       "Directory": {},
       "Recommendation": { "shape": { "type": "Record", "attributes": { "site": { "type": "String" } } } },
       "CalibrationReview": {

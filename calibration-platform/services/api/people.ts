@@ -16,7 +16,7 @@ import { allSites } from "../shared/sites";
 import type { Route } from "./route";
 
 /**
- * The People page: the super admin (Cognito group calib.admin, set only with `make admin`) invites people, sets their
+ * The People page: a super admin (Cognito group calib.admin, up to three, set only with `make admin`) invites people, sets their
  * role and sites, and handles their accounts. Each change is checked by Verified Permissions (policies 12 and 13), made in
  * Cognito, and written to access_event in the same transaction, so a change that fails leaves no record and a record
  * always means the change was made. (A lost authenticator is the exception: see its route.)
@@ -171,9 +171,9 @@ async function lastSeen(who: Principal, subs: (string | undefined)[]): Promise<M
 
 // ---------------------------------------------------------------- changing people
 
-const personResource = (a: Account): Resource => ({ type: "Person", id: a.username, user: a.attrs.sub || "unknown" });
+const personResource = (a: Account): Resource => ({ type: "Person", id: a.username, user: a.attrs.sub || "unknown", admin: accessOf(a.groups).admin });
 
-/** Loads the person and asks Verified Permissions whether the super admin may do this to them. */
+/** Loads the person and asks Verified Permissions whether this super admin may do this to them. */
 async function target(who: Principal, id: string | undefined, action: PeopleAction): Promise<Account> {
   const a = await load(parseUsername(id));
   await authorize(who, action, personResource(a));

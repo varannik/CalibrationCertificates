@@ -582,7 +582,7 @@ const routes: Route[] = [
     return text(200, toCsv(rows, columns), "text/csv; charset=utf-8", `calibration-register-${site}.csv`);
   }],
 
-  // The People page, for the super admin only (services/api/people.ts)
+  // The People page, for super admins only (services/api/people.ts)
   ...peopleRoutes,
 ];
 
@@ -595,7 +595,7 @@ export const handler = async (event: Event): Promise<Result> => {
 
   try {
     const who = principalFromClaims(event.requestContext.authorizer?.jwt?.claims as Record<string, unknown> | undefined);
-    // the super admin may have no role or site of their own and still manage people; Cedar still checks every route
+    // a super admin's token has every role and site; one issued before that may have none and still manages people. Cedar checks every route
     if (!who.admin && (who.roles.length === 0 || who.sites.length === 0)) return json(403, { message: "Your account has no calibration role or site yet" });
     for (const [m, pattern, run] of routes) {
       if (m !== method) continue;

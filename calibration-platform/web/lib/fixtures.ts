@@ -23,7 +23,7 @@ const PEOPLE: Record<string, { name: string; email: string; role: Role }> = {
   u_tech: { name: "Ravi M.", email: "ravi.m@example.com", role: "technician" },
   u_viewer: { name: "Mariam A.", email: "mariam.a@example.com", role: "viewer" },
   u_manager: { name: "Omar S.", email: "omar.s@example.com", role: "manager" },
-  u_admin: { name: "Lina H.", email: "lina.h@example.com", role: "manager" }, // the super admin: /api/dev/role?r=admin
+  u_admin: { name: "Lina H.", email: "lina.h@example.com", role: "manager" }, // a super admin: /api/dev/role?r=admin
 };
 const SITES = ["holcim", "fujairah"];
 
@@ -90,7 +90,8 @@ async function me() {
   if (role === "admin") {
     // the log-in time comes from when the role was chosen, so the 15-minute rule for risky changes can be tried
     const authTime = Number(jar.get("calib.devauth")?.value) || Math.floor(Date.now() / 1000);
-    return { sub: "u_admin", roles: [PEOPLE.u_admin.role], sites: SITES, name: PEOPLE.u_admin.name, email: PEOPLE.u_admin.email, admin: true as const, authTime };
+    // a super admin holds every role at every site, as the pre-token function gives them
+    return { sub: "u_admin", roles: ["viewer", "technician", "quality", "manager"] as Role[], sites: SITES, name: PEOPLE.u_admin.name, email: PEOPLE.u_admin.email, admin: true as const, authTime };
   }
   const sub = Object.keys(PEOPLE).find((k) => PEOPLE[k].role === role) ?? "u_quality";
   return { sub, roles: [PEOPLE[sub].role], sites: SITES, name: PEOPLE[sub].name, email: PEOPLE[sub].email };
@@ -139,7 +140,7 @@ export function fixtureUpload(id: string, bytes: Uint8Array): boolean {
 }
 
 export async function fixtureApi(p: string, init: RequestInit): Promise<Response> {
-  const who = await me(), role = who.roles[0];
+  const who = await me(), has = (...roles: Role[]) => roles.some((r) => who.roles.includes(r));
   await io(); // the seed and timestamps read the clock: request time only
   // CALIB_FIXTURES_DELAY_MS slows every call, to see loading states locally
   const delay = Number(process.env.CALIB_FIXTURES_DELAY_MS ?? 0);
@@ -149,7 +150,7 @@ export async function fixtureApi(p: string, init: RequestInit): Promise<Response
   const url = new URL(p, "http://fixtures");
   const body = init.body ? JSON.parse(String(init.body)) : {};
   const m = (re: RegExp) => re.exec(url.pathname)?.groups ?? null;
-  const field = role === "technician" || role === "quality";
+  const field = has("technician", "quality");
   const log = (e: Omit<Ev, "id" | "occurred_at" | "actor">) => { const id = s.events.length + 1; s.events.push({ id, occurred_at: new Date().toISOString(), actor: who.sub, ...e }); return id; };
   let r: Record<string, string> | null;
 
@@ -232,7 +233,7 @@ export async function fixtureApi(p: string, init: RequestInit): Promise<Response
         if (k in body && (i[c] ?? null) !== body[k]) { changes.push({ field: c, from: i[c] ?? null, to: body[k] }); i[c] = body[k]; }
       }
       if ("intervalMonths" in body && Number(body.intervalMonths) !== i.interval_months) {
-        if (role !== "quality") return no("ChangeInterval");
+        if (!has("quality")) return no("ChangeInterval");
         changes.push({ field: "interval_months", from: i.interval_months, to: Number(body.intervalMonths) }); i.interval_months = Number(body.intervalMonths);
       }
       if (changes.length) { i.row_version++; log({ instrument_id: i.id, kind: "edit", result: null, changes, certificate_id: null, note: null }); }
@@ -278,7 +279,7 @@ export async function fixtureApi(p: string, init: RequestInit): Promise<Response
       log({ instrument_id: c.instrument_id, kind: "certificate", result: null, changes: [], certificate_id: c.id, note: current ? `Version ${c.version} uploaded; replacement awaits approval` : `Version ${c.version} is the current certificate` });
       return json(200, { status: current ? "awaiting-approval" : "current" });
     }
-    if (role !== "quality" || c.uploaded_by === who.sub) return no(r.op === "approve" ? "ApproveReplacement" : "RejectReplacement");
+    if (!has("quality") || c.uploaded_by === who.sub) return no(r.op === "approve" ? "ApproveReplacement" : "RejectReplacement");
     if (c.status !== "pending") return json(409, { message: `Version ${c.version} is ${c.status}` });
     if (r.op === "approve") {
       s.certs.filter((x) => x.instrument_id === c.instrument_id && x.status === "current").forEach((x) => { x.status = "superseded"; });
@@ -294,7 +295,7 @@ export async function fixtureApi(p: string, init: RequestInit): Promise<Response
     const i = s.instruments.find((x) => x.id === r!.id);
     if (!i?.review_event_id) return json(409, { message: "No out-of-tolerance review is open for this instrument" });
     const recorded = s.events.find((e) => e.id === i.review_event_id)!;
-    if (role !== "quality" || recorded.actor === who.sub) return no("ReviewCalibration");
+    if (!has("quality") || recorded.actor === who.sub) return no("ReviewCalibration");
     const effect = { none: "No effect on earlier readings", corrected: "Readings corrected for the period", reassessed: "Product or CO₂ quantities reassessed" }[String(body.effect)] ?? "";
     i.review_event_id = null; i.row_version++;
     log({ instrument_id: i.id, kind: "review", result: null, certificate_id: null, note: `${effect}. ${body.note}`, changes: [{ field: "out_of_tolerance_review", from: "open", to: "closed" }] });
@@ -308,7 +309,7 @@ export async function fixtureApi(p: string, init: RequestInit): Promise<Response
     if (!SITES.includes(site)) return json(404, { message: "Site not found" });
     if (method === "GET" && !r.rest) return json(200, siteRecord(site));
     if (method === "PUT" && r.rest === "/audit") {
-      if (role !== "quality" && role !== "manager") return no("SetAuditDate");
+      if (!has("quality", "manager")) return no("SetAuditDate");
       if (!AUDIT_KINDS.includes(body.kind)) return json(400, { message: "Unknown kind of audit" });
       if (String(body.auditOn) <= todayIso()) return json(400, { message: "The audit date must be after today" });
       const prev = s.audits[site] as { on: string; kind: string } | undefined;

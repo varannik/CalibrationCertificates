@@ -47,7 +47,8 @@ async function Sidebar() {
   const overdue = instruments.filter((i) => statusOf(i, today) === "exp").length;
   const approvals = instruments.filter((i) => i.pending).length + instruments.filter((i) => i.review).length;
   const who = displayName(me);
-  const roles = me.roles.map((r) => ROLE_LABEL[r]).join(", ") || "No role yet";
+  // a super admin holds every role at every site: one label says it
+  const roles = me.admin ? "Super admin" : me.roles.map((r) => ROLE_LABEL[r]).join(", ") || "No role yet";
   return (
     <SidebarFrame>
       {me.sites.length > 1 && <SiteSwitch sites={[...me.sites].sort(bySiteOrder).map((s) => ({ id: s, label: siteLabel(s) }))} value={chosen} />}

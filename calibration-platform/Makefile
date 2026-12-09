@@ -18,7 +18,7 @@ SELECT  = $(if $(STACKS),$(foreach s,$(STACKS),'calib-pipeline/$(ENV)/$(s)'),'ca
 PARAM   := ENV=$(ENV) REGION=$(REGION) PROFILE=$(PROFILE) scripts/param.sh
 
 .PHONY: help guard-prod install lint test build synth ci synth-pipeline pipeline region-check bootstrap diff deploy \
-        db-test db-snapshot db-migrate db-status seed user user-remove user-enable users admin web web-demo ai-eval smoke release logs destroy
+        db-test db-snapshot db-migrate db-status seed user user-remove user-enable users admin admin-remove web web-demo ai-eval smoke release logs destroy
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-15s %s\n", $$1, $$2}'
@@ -109,8 +109,12 @@ user-enable: guard-prod ## Let a disabled person sign in again, with the role an
 	@if [[ -z "$(EMAIL)" ]]; then echo "usage: make user-enable ENV=$(ENV) EMAIL=you@company.com"; exit 1; fi
 	@ENV=$(ENV) REGION=$(REGION) PROFILE=$(PROFILE) scripts/users.sh enable "$(EMAIL)"
 
-admin: guard-prod ## Make one person the super admin, who manages people in the app: EMAIL=you@company.com (replaces the one before; role and sites stay). No EMAIL: show who it is
+admin: guard-prod ## Add a super admin (up to 3), who manages people in the app and has every role at every site: EMAIL=you@company.com. No EMAIL: show who they are
 	@ENV=$(ENV) REGION=$(REGION) PROFILE=$(PROFILE) scripts/users.sh admin "$(EMAIL)"
+
+admin-remove: guard-prod ## Stop someone being a super admin and sign them out; their own role and sites apply again: EMAIL=you@company.com
+	@if [[ -z "$(EMAIL)" ]]; then echo "usage: make admin-remove ENV=$(ENV) EMAIL=you@company.com"; exit 1; fi
+	@ENV=$(ENV) REGION=$(REGION) PROFILE=$(PROFILE) scripts/users.sh admin-remove "$(EMAIL)"
 
 users: ## List the people in the user pool with their status, role and sites
 	@ENV=$(ENV) REGION=$(REGION) PROFILE=$(PROFILE) scripts/users.sh list

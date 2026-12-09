@@ -6,13 +6,14 @@ export interface Principal {
   /** For the history's display names only; never used to decide access. */
   name?: string;
   email?: string;
-  /** The environment's one super admin (Cognito group calib.admin, set only with `make admin`): manages people. */
+  /** One of the environment's super admins, up to three (Cognito group calib.admin, set only with `make admin`): manages
+   *  people, and the pre-token function gives them every role at every site. */
   admin?: true;
   /** When the person last entered their password and code (seconds since 1970): risky People actions need it recent. */
   authTime?: number;
 }
 
-/** The Cognito group that makes an account the super admin. Only `make admin` puts anyone in it. */
+/** The Cognito group that makes an account a super admin. Only `make admin` puts anyone in it, and at most three. */
 export const ADMIN_GROUP = "calib.admin";
 
 export const ROLES = ["viewer", "technician", "quality", "manager"] as const;

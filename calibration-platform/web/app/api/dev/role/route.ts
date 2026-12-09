@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 /**
  * Development only: switch the sample-mode person's role, e.g. /api/dev/role?r=technician. Not found anywhere else.
- * r=admin is the super admin (a manager who also sees People); &stale=1 dates their log-in 20 minutes back, to try the
+ * r=admin is a super admin (every role at every site, and People); &stale=1 dates their log-in 20 minutes back, to try the
  * "log in again first" step that disable, delete and an authenticator reset ask for.
  */
 export function GET(req: NextRequest) {

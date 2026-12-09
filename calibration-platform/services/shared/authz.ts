@@ -6,7 +6,7 @@ export type Action =
   | "Read" | "Export" | "RecordCalibration" | "UploadCertificate" | "EditDetails" | "AddInstrument" | "RequestReplacement"
   | "ApproveReplacement" | "ChangeInterval" | "DecideRecommendation" | "SetAuditDate" | "RejectReplacement" | "ReviewCalibration"
   | PeopleAction;
-/** What the super admin does on the People page (policies 12 and 13). */
+/** What a super admin does on the People page (policies 12 and 13). */
 export type PeopleAction =
   | "ListPeople" | "InvitePerson" | "ReadAccessLog" | "ChangeAccess" | "ResetPassword" | "ResetAuthenticator"
   | "SignOutPerson" | "DisablePerson" | "EnablePerson" | "DeletePerson";
@@ -19,6 +19,8 @@ export interface Resource {
   site?: string;
   /** Person only: the Cognito subject of the account the action is about. */
   user?: string;
+  /** Person only: whether that account is a super admin (policy 13 keeps super admins from locking each other out). */
+  admin?: boolean;
   /** CertificateVersion only: the Cognito subject who uploaded the file. */
   uploadedBy?: string;
   /** CalibrationReview only: the Cognito subject who recorded the adjusted or failed calibration. */
@@ -46,7 +48,7 @@ function entities(who: Principal, res: Resource): EntityItem[] {
     identifier: { entityType: `${NS}::${res.type}`, entityId: res.id },
     attributes:
       res.type === "Directory" ? {}
-      : res.type === "Person" ? { user: ref(res.user) }
+      : res.type === "Person" ? { user: ref(res.user), admin: { boolean: res.admin === true } }
       : {
           site: { string: res.site ?? "" },
           ...(res.type === "CertificateVersion" ? { uploadedBy: ref(res.uploadedBy) } : {}),

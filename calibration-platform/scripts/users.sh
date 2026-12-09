@@ -5,7 +5,8 @@
 #   scripts/users.sh list                                   everyone, with status, role and sites
 #   scripts/users.sh remove <email>                         end their sessions and disable the account (DELETE=yes: delete it)
 #   scripts/users.sh enable <email>                         let a disabled person sign in again, with the same role and sites
-#   scripts/users.sh admin [email]                          make them this environment's one super admin; no email: show who is
+#   scripts/users.sh admin [email]                          make them a super admin (up to three per environment); no email: show who
+#   scripts/users.sh admin-remove <email>                   stop them being a super admin, and sign them out
 #
 # Role and site groups are set exactly: calib.role.* and calib.site.* groups that are not named are removed, so the
 # same command also changes someone's access. A new person gets a temporary password, valid 7 days; at first sign-in
@@ -15,8 +16,8 @@
 #                           someone who has not finished first sign-in to give them a fresh one.
 # Removing disables by default: the account, its role and sites stay, and enable undoes it. DELETE=yes deletes the
 # account for good (their name stays in the history); inviting the same email again makes a new account.
-# The super admin sees People in the app and does all of the above there. admin changes only that: their role and sites
-# stay as they are, and whoever held it before is taken out of the group and signed out.
+# Super admins see People in the app and do all of the above there, and they hold every role at every site. admin and
+# admin-remove change only that: the person's own role and sites stay, and apply again once they are not a super admin.
 set -euo pipefail
 ENV="${ENV:-dev}"
 REGION="${REGION:-eu-west-2}"
@@ -150,8 +151,9 @@ remove | enable)
     echo "A page they already have open keeps working for at most 60 minutes, until its access token expires."
   fi
   ;;
-admin)
+admin | admin-remove)
   email="${2:-}"
+  max=3 # super admins per environment
   admins() { # username<TAB>email of everyone in calib.admin
     aws_ cognito-idp list-users-in-group --user-pool-id "$pool" --group-name calib.admin \
       --query "Users[].[Username, Attributes[?Name=='email'].Value | [0]]" --output text
@@ -160,25 +162,38 @@ admin)
     if grep -q ResourceNotFoundException <<<"$current"; then echo "No calib.admin group in $ENV yet: it comes with the next deploy." >&2; else echo "$current" >&2; fi
     exit 1
   fi
+  count=$(grep -c . <<<"$current" || true)
   if [[ -z "$email" ]]; then
-    if [[ -z "$current" ]]; then echo "$ENV has no super admin. make admin ENV=$ENV EMAIL=you@company.com sets one."
-    else echo "Super admin in $ENV: $(cut -f2 <<<"$current" | paste -sd ' ' -)"; fi
+    [[ "$1" == admin-remove ]] && { echo "usage: make admin-remove ENV=$ENV EMAIL=you@company.com" >&2; exit 1; }
+    if [[ -z "$current" ]]; then echo "$ENV has no super admin. make admin ENV=$ENV EMAIL=you@company.com adds one (up to $max)."
+    else echo "Super admins in $ENV ($count of $max): $(cut -f2 <<<"$current" | paste -sd ' ' -)"; fi
     exit 0
   fi
   if ! status=$(aws_ cognito-idp admin-get-user --user-pool-id "$pool" --username "$email" --query UserStatus --output text 2>&1); then
     if grep -q UserNotFoundException <<<"$status"; then echo "No $email in $ENV. make user adds them first." >&2; else echo "$status" >&2; fi
     exit 1
   fi
-  # one super admin per environment: whoever held it before is taken out and signed out, so their token stops saying admin
-  while IFS=$'\t' read -r username old_email; do
-    [[ -z "$username" || "$old_email" == "$email" ]] && continue
-    aws_ cognito-idp admin-remove-user-from-group --user-pool-id "$pool" --username "$username" --group-name calib.admin
-    aws_ cognito-idp admin-user-global-sign-out --user-pool-id "$pool" --username "$username" 2>/dev/null || true
-    echo "  $old_email is no longer the super admin (signed out)"
-  done <<<"$current"
+  holds=$(awk -F'\t' -v e="$email" 'tolower($2) == tolower(e) { print $1 }' <<<"$current")
+  own="$(groups_of "$email" | grep -v '^calib\.admin$' | sed 's/^calib\.//' | paste -sd ' ' -)"
+  if [[ "$1" == admin-remove ]]; then
+    [[ -z "$holds" ]] && { echo "$email is not a super admin in $ENV."; exit 0; }
+    aws_ cognito-idp admin-remove-user-from-group --user-pool-id "$pool" --username "$holds" --group-name calib.admin
+    # signed out, so no token still says admin; their next log-in has their own role and sites again
+    aws_ cognito-idp admin-user-global-sign-out --user-pool-id "$pool" --username "$holds" 2>/dev/null || true
+    echo "$email is no longer a super admin in $ENV, and is signed out. Their own role and sites apply again: ${own:-none}"
+    [[ "$count" -le 1 ]] && echo "$ENV has no super admin now: nobody sees People until make admin adds one."
+    exit 0
+  fi
+  [[ -n "$holds" ]] && { echo "$email is already a super admin in $ENV ($count of $max)."; exit 0; }
+  if [[ "$count" -ge "$max" ]]; then
+    echo "$ENV already has $max super admins: $(cut -f2 <<<"$current" | paste -sd ' ' -)" >&2
+    echo "make admin-remove ENV=$ENV EMAIL=... takes one off first." >&2
+    exit 1
+  fi
   aws_ cognito-idp admin-add-user-to-group --user-pool-id "$pool" --username "$email" --group-name calib.admin
-  echo "$email is the super admin in $ENV. Their role and sites are unchanged: $(groups_of "$email" | grep -v '^calib\.admin$' | sed 's/^calib\.//' | paste -sd ' ' -)"
-  echo "They see People in the menu after their next log-in. Everything else about people is done there."
+  echo "$email is a super admin in $ENV ($((count + 1)) of $max)."
+  echo "From their next log-in they hold every role at every site and see People in the menu. Their own role and sites stay"
+  echo "as they are (${own:-none}) and apply again if make admin-remove takes them off."
   ;;
 *)
   sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//' >&2
