@@ -101,7 +101,11 @@ export async function certificateLink(certificateId: string, inline: boolean) {
 }
 
 /** Ask the advisor: the API calls Claude in London with read-only tools over the site's register. */
-export async function askAdvisor(site: string, messages: { role: "user" | "assistant"; content: string }[]) {
+/** Ask about one site's register, or several together (the advisor with All sites chosen). */
+export async function askAdvisor(sites: string[], messages: { role: "user" | "assistant"; content: string }[]) {
   const turns = messages.slice(-20).map((m) => ({ role: m.role, content: String(m.content).slice(0, 3900) }));
-  return run(() => post<{ answer: string }>(`/v1/sites/${checkSite(site)}/ask`, { messages: turns }), false);
+  const list = sites.slice(0, 10).map(checkSite);
+  return run(() => list.length === 1
+    ? post<{ answer: string }>(`/v1/sites/${list[0]}/ask`, { messages: turns })
+    : post<{ answer: string }>("/v1/ask", { sites: list, messages: turns }), false);
 }

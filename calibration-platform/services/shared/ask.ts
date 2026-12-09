@@ -35,48 +35,65 @@ export function readTurns(raw: unknown): Turn[] {
   return turns;
 }
 
-/** The tools read only operational data: tags, dates, counts and areas. No names or emails reach the model. */
-async function runTool(d: Db, site: string, name: string, input: Record<string, unknown>): Promise<unknown> {
+/** Checks the sites a question is about: one to ten site ids, each once. Access to each is checked by the route. */
+export function readSites(raw: unknown): string[] {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > 10 || !raw.every((s) => typeof s === "string" && /^[a-z0-9-]{1,40}$/.test(s))) {
+    throw badRequest("sites must be 1 to 10 site ids");
+  }
+  return [...new Set(raw as string[])];
+}
+
+/**
+ * The tools read only operational data: tags, dates, counts and areas. No names or emails reach the model.
+ * They read every site the question is about, and each row names its site.
+ */
+async function runTool(d: Db, sites: string[], name: string, input: Record<string, unknown>): Promise<unknown> {
+  const inSites = "= any(string_to_array(:sites, ','))", list = sites.join(",");
   if (name === "changes_since") {
     const since = date(input.since);
     if (!since) return { error: "since must be a date like 2026-12-01" };
     return d.query(
       `select * from (
-         select i.tag, e.kind, to_char(e.occurred_at, 'YYYY-MM-DD') as day, e.result, e.changes
+         select i.site_id as site, i.tag, e.kind, to_char(e.occurred_at, 'YYYY-MM-DD') as day, e.result, e.changes
            from calibration_event e join instrument i on i.id = e.instrument_id
-          where i.site_id = :site and e.kind <> 'import' and e.occurred_at >= cast(:since as date)
+          where i.site_id ${inSites} and e.kind <> 'import' and e.occurred_at >= cast(:since as date)
          union all
-         select null::text, s.kind, to_char(s.occurred_at, 'YYYY-MM-DD'), null::text, s.changes
-           from site_event s where s.site_id = :site and s.occurred_at >= cast(:since as date)
+         select s.site_id, null::text, s.kind, to_char(s.occurred_at, 'YYYY-MM-DD'), null::text, s.changes
+           from site_event s where s.site_id ${inSites} and s.occurred_at >= cast(:since as date)
        ) c order by c.day desc limit 50`,
-      { site, since },
+      { sites: list, since },
     );
   }
   if (name === "instruments_due") {
     const from = date(input.from), to = date(input.to);
     if (!from || !to) return { error: "from and to must be dates like 2026-12-07" };
     return d.query(
-      `select i.tag, i.type, i.class, i.unit, i.area, to_char(i.due_on, 'YYYY-MM-DD') as due_on,
+      `select i.site_id as site, i.tag, i.type, i.class, i.unit, i.area, to_char(i.due_on, 'YYYY-MM-DD') as due_on,
               exists (select 1 from certificate_version c where c.instrument_id = i.id and c.status = 'current') as certificate_on_file
          from instrument i
-        where i.site_id = :site and i.due_on between cast(:from as date) and cast(:to as date)
+        where i.site_id ${inSites} and i.due_on between cast(:from as date) and cast(:to as date)
         order by i.due_on, i.tag limit 150`,
-      { site, from, to },
+      { sites: list, from, to },
     );
   }
   if (name === "audit_plan") {
-    const audit = await d.one(
-      "select to_char(audit_on, 'YYYY-MM-DD') as audit_on, audit_kind from site where id = :site",
-      { site },
-    );
-    const plan = await d.one(
-      `select to_char(audit_on, 'YYYY-MM-DD') as audit_on, to_char(campaign_start, 'YYYY-MM-DD') as campaign_start,
-              to_char(campaign_end, 'YYYY-MM-DD') as campaign_end, readiness_without_pct, readiness_with_pct,
-              to_char(generated_at, 'YYYY-MM-DD') as generated_on
-         from audit_recommendation where site_id = :site order by generated_at desc limit 1`,
-      { site },
-    );
-    return { audit: audit?.audit_on ? audit : "No audit date has been entered yet", latest_plan: plan ?? "No weekly plan yet" };
+    // each site has its own audit date and weekly plan
+    const out = [];
+    for (const site of sites) {
+      const audit = await d.one(
+        "select to_char(audit_on, 'YYYY-MM-DD') as audit_on, audit_kind from site where id = :site",
+        { site },
+      );
+      const plan = await d.one(
+        `select to_char(audit_on, 'YYYY-MM-DD') as audit_on, to_char(campaign_start, 'YYYY-MM-DD') as campaign_start,
+                to_char(campaign_end, 'YYYY-MM-DD') as campaign_end, readiness_without_pct, readiness_with_pct,
+                to_char(generated_at, 'YYYY-MM-DD') as generated_on
+           from audit_recommendation where site_id = :site order by generated_at desc limit 1`,
+        { site },
+      );
+      out.push({ site, audit: audit?.audit_on ? audit : "No audit date has been entered yet", latest_plan: plan ?? "No weekly plan yet" });
+    }
+    return out;
   }
   return { error: `Unknown tool ${name}` };
 }
@@ -100,10 +117,11 @@ export function modelFailure(err: unknown): HttpError | null {
 /** Runs a read in its own short transaction, so no transaction stays open while the model thinks. */
 export type Read = <T>(fn: (d: Db) => Promise<T>) => Promise<T>;
 
-/** One question, answered with up to MAX_ROUNDS tool calls. Returns the answer text. */
-export async function ask(read: Read, site: string, today: string, turns: Turn[]): Promise<{ answer: string; model: string }> {
+/** One question about one or more sites, answered with up to MAX_ROUNDS tool calls. Returns the answer text. */
+export async function ask(read: Read, sites: string[], today: string, turns: Turn[]): Promise<{ answer: string; model: string }> {
   const messages: Messages = turns.map((t) => ({ role: t.role, content: t.content }));
-  const system = `${ASK_SYSTEM_PROMPT}\n\nToday is ${today}. The site is ${site}.`;
+  const scope = sites.length === 1 ? `The site is ${sites[0]}.` : `The question covers the sites ${sites.join(" and ")} together; every tool row names its site.`;
+  const system = `${ASK_SYSTEM_PROMPT}\n\nToday is ${today}. ${scope}`;
   for (let round = 0; ; round++) {
     let res;
     try {
@@ -136,7 +154,7 @@ export async function ask(read: Read, site: string, today: string, turns: Turn[]
       const input = block.input && typeof block.input === "object" ? (block.input as Record<string, unknown>) : {};
       let content: string, isError = false;
       try {
-        content = JSON.stringify(await read((d) => runTool(d, site, block.name, input)));
+        content = JSON.stringify(await read((d) => runTool(d, sites, block.name, input)));
       } catch (err) {
         logger.warn("Ask tool failed", { tool: block.name, error: err as Error });
         content = "The register could not be read just now.";

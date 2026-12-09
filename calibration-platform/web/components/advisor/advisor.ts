@@ -2,8 +2,10 @@
 // Ported from the Calibration Advisor prototype (artifact FegsEMLx8aozB28Qe6QG9k) by scripts in the dashboard work;
 // imperative three.js code kept close to the original so the two stay comparable.
 
-export type AdvisorRow = [tag: string, unit: string, area: string, type: string, desc: string, make: string, range: string, units: string, serial: string, cls: string, cal: string, due: string];
-export interface AdvisorOptions { rows: AdvisorRow[]; audit: string | null; siteName?: string; ask: ((messages: { role: "user" | "assistant"; content: string }[]) => Promise<string>) | null }
+export type AdvisorRow = [tag: string, unit: string, area: string, type: string, desc: string, make: string, range: string, units: string, serial: string, cls: string, cal: string, due: string, site: string];
+/** A site's audit day as entered on the Overview; each instrument is planned against its own site's. */
+export interface AdvisorAudit { site: string; name: string; on: string | null }
+export interface AdvisorOptions { rows: AdvisorRow[]; audits: AdvisorAudit[]; siteName?: string; ask: ((messages: { role: "user" | "assistant"; content: string }[]) => Promise<string>) | null }
 
 /** Fills root with the briefing, the suggested dates, the groups and the chat; returns a cleanup. */
 export function mountAdvisor(SEC, OPTS) {
@@ -22,9 +24,16 @@ const work = d => d.getDay() === 6 ? addD(d, 2) : d.getDay() === 0 ? addD(d, 1) 
 const fmt = d => d && !isNaN(d) ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'not recorded';
 const fmtS = d => d && !isNaN(d) ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : 'not recorded';
 const pl = (n, w, ws) => `${n} ${n === 1 ? w : ws || w + 's'}`;
-let AUDIT = null;   // audit day: entered on the page and kept in its shared data; none until someone sets it
+// audit days by site, entered on the Overview; a site has none until someone sets it
+let AUDITS = {};
+const MULTI = OPTS.audits.length > 1;   // several sites' registers read together: rows and audits name their site
+const SITE_NAME = Object.fromEntries(OPTS.audits.map(a => [a.site, a.name]));
+const auditOf = r => AUDITS[r.site] || null;
+const auditList = () => OPTS.audits.filter(a => AUDITS[a.site]).map(a => ({ ...a, d: AUDITS[a.site] })).sort((x, y) => x.d - y.d);
+const noAudit = () => OPTS.audits.filter(a => !AUDITS[a.site]).map(a => a.name);
+const auditWord = a => MULTI ? `${a.name} audit` : 'audit';
 const CR15 = P('2027-04-01');
-const ROWS = OPTS.rows.map(([tag, unit, area, type, desc, make, range, units, serial, cls, cal, due]) => ({ tag, unit, area, type, desc, make, range, units, serial, cls, cal, due }));
+const ROWS = OPTS.rows.map(([tag, unit, area, type, desc, make, range, units, serial, cls, cal, due, site]) => ({ tag, unit, area, type, desc, make, range, units, serial, cls, cal, due, site }));
 const UNIT = { C: 'Carbon Capture', L: 'Liquefaction', F: 'CO₂ injection' };
 const CLS = { S1: 'Gas detection', S2: 'Pressure relief', M: 'CO₂ accounting', Q: 'Product quality', A: 'Analyser', P: 'Process', I: 'Indication only' };
 
@@ -157,7 +166,12 @@ const OPT = { checks: true, stagger: false, audit: false, extend: false };
 const NOTE = {
   checks: 'Shows the monthly response tests on gas detectors and Heartbeat checks on the Coriolis meters; they shrink the window a failed calibration puts in doubt.',
   stagger: 'Calibrates the cluster now, then brings a third of the next campaign forward to 8 months and a third to 10. Shortening an interval never needs justifying.',
-  get audit() { return AUDIT ? `Pulls any calibration that would fall in the six weeks after the ${fmt(AUDIT)} audit to two weeks before it.` : 'Needs the audit date.'; },
+  get audit() {
+    const list = auditList(), none = noAudit();
+    if (!list.length) return 'Needs the audit date.';
+    if (!MULTI) return `Pulls any calibration that would fall in the six weeks after the ${fmt(list[0].d)} audit to two weeks before it.`;
+    return `Pulls any calibration that would fall in the six weeks after its site's audit to two weeks before it: ${list.map(a => `${a.name} ${fmt(a.d)}`).join(', ')}.${none.length ? ` ${none.join(' and ')} has no audit date, so its instruments stay as they are.` : ''}`;
+  },
   extend: 'Shows the next cycle as if the next two as-found results come back within half the tolerance: the staircase rule allows one step up, never past the ceiling.',
 };
 
@@ -170,7 +184,8 @@ function plan() {
     /* never calibrated, or past the register date: within the week */
     if (!cal || !reg || reg < T) { state = 'now'; by = work(addD(T, 7)); } else if (pol < T) { state = 'now'; by = work(addD(T, R.lead)); } else { by = work(pol); state = by <= addD(T, 30) ? 'soon' : 'later'; }
     let pulled = false;
-    if (OPT.audit && AUDIT && by > AUDIT && by <= addD(AUDIT, 45)) { by = work(addD(AUDIT, -14)); pulled = true; if (state === 'later' && by <= addD(T, 30)) state = 'soon'; }
+    const A = auditOf(r);
+    if (OPT.audit && A && by > A && by <= addD(A, 45)) { by = work(addD(A, -14)); pulled = true; if (state === 'later' && by <= addD(T, 30)) state = 'soon'; }
     const wave = OPT.stagger && WAVE.has(r.tag) ? WAVE.get(r.tag) : 0;
     let nm = OPT.extend ? R.step : R.start;
     if (wave) nm = Math.min(nm, WAVEM[wave - 1]);
@@ -208,7 +223,7 @@ function brief() {
   const miss = ROWS.filter(r => !r.serial).length, dup = ROWS.filter(r => r.flags.some(f => /Same serial/.test(f))).map(r => r.tag);
   acts.push(`<li><span><b>Register.</b> ${pl(miss, 'record has', 'records have')} no serial number${dup.length ? `; ${esc(dup.join(' and '))} share a serial, so one entry is wrong` : ''}${co2.length ? '; confirm the 0–1,000 ppm range on the CO₂ detectors' : ''}.</span><span class="chip">Before the next certificate</span></li>`);
   $('#acts').innerHTML = acts.join('');
-  $('#deadlines').innerHTML = `<span><b>${esc(fmt(CR15))}</b> about when Cabinet Resolution 15/2026 must be met, if its reported 1 Apr 2026 start holds</span>${AUDIT ? `<span><b>${esc(fmt(AUDIT))}</b> audit</span>` : '<span>No audit date set yet; a quality engineer or manager enters it on the Overview</span>'}`;
+  $('#deadlines').innerHTML = `<span><b>${esc(fmt(CR15))}</b> about when Cabinet Resolution 15/2026 must be met, if its reported 1 Apr 2026 start holds</span>${auditList().length ? auditList().map(a => `<span><b>${esc(fmt(a.d))}</b> ${esc(auditWord(a))}</span>`).join('') + (MULTI && noAudit().length ? `<span>No ${esc(noAudit().join(' or '))} audit date yet</span>` : '') : '<span>No audit date set yet; a quality engineer or manager enters it on the Overview</span>'}`;
 }
 
 /* ---------- the timeline ---------- */
@@ -218,22 +233,49 @@ const used = () => RULES.filter(R => PL.some(p => p.R === R));   // a site's reg
 function draw() {
   const W = chart.clientWidth; if (!W) return;
   const USED = used();
-  const narrow = W < 640, LW = narrow ? 0 : 236, top = 50, rowH = narrow ? 54 : 34, H = top + USED.length * rowH + 30;
-  chart.style.height = H + 'px';
+  const narrow = W < 640, LW = narrow ? 0 : 236, rowH = narrow ? 54 : 34;
   const t0 = new Date(T.getFullYear(), T.getMonth(), 1), t1 = PL[0].T1, x0 = LW + 14, x1 = W - 14;
   const X = d => x0 + (d - t0) / (t1 - t0) * (x1 - x0);
+  // the date labels above the rows. Today sits on the top line; CR 15 beside it when close, else on the second.
+  // Each audit goes on the second line, or on a line of its own below when it would meet another label, so the
+  // labels never overlap and never cross Today's line; a dashed line is crossed only when there is no other room
+  const tight = X(CR15) - X(T) < 160;
+  const AUD = auditList().filter(a => a.d >= t0 && a.d < t1), first = AUD[0]?.d;
+  const crAnchor = tight || (first && first < CR15) ? 'start' : 'end', crY = tight ? 15 : 33;
+  const wid = t => t.length * 6.6 + 4, span = (x, t, anchor) => anchor === 'end' ? [x - 5 - wid(t), x - 5] : [x + 5, x + 5 + wid(t)];
+  const taken = { 15: [span(X(T), 'Today', 'start')] };
+  (taken[crY] ||= []).push(span(X(CR15), narrow ? 'CR 15' : 'CR 15/2026 deadline', crAnchor));
+  const dashed = [[X(CR15), crY + 4]];   // x and where each dashed line starts
+  const AL = AUD.map(a => {
+    const x = X(a.d), text = narrow ? (MULTI ? a.name : 'Audit') : MULTI ? `${a.name} audit` : 'Audit';
+    const pref = a.d < CR15 ? ['end', 'start'] : ['start', 'end'], rows = AUD.length + 1;
+    const fits = (anchor, ty, strict) => {
+      const [l, r] = span(x, text, anchor);
+      return l >= 0 && r <= W && !(X(T) > l && X(T) < r) && !(taken[ty] || []).some(([tl, tr]) => l < tr && r > tl)
+        && !(strict && dashed.some(([lx, from]) => from < ty && lx > l && lx < r));
+    };
+    let place = null;
+    for (const strict of [true, false]) {
+      for (let i = 0; i < rows && !place; i++) { const ty = 33 + 18 * i, an = pref.find(an => fits(an, ty, strict)); if (an) place = { ty, anchor: an }; }
+      if (place) break;
+    }
+    place ||= { ty: 33, anchor: pref[0] };   // no room anywhere: its usual place
+    (taken[place.ty] ||= []).push(span(x, text, place.anchor));
+    dashed.push([x, place.ty + 4]);
+    return { d: a.d, text, ...place };
+  });
+  const top = Math.max(50, ...AL.map(l => l.ty + 17)), H = top + USED.length * rowH + 30;
+  chart.style.height = H + 'px';
   const parts = [], months = Math.round((t1 - t0) / (30.44 * DAY)), every = (x1 - x0) / months < 44 ? 2 : 1;
   for (let i = 0; i <= months; i++) {
     const d = new Date(t0.getFullYear(), t0.getMonth() + i, 1), x = X(d);
     parts.push(`<line x1="${x}" y1="${top - 4}" x2="${x}" y2="${H - 24}" stroke="var(--line)"/>`);
     if (i < months && i % every === 0) parts.push(`<text x="${x + 4}" y="${H - 8}" class="mut">${esc(d.toLocaleDateString('en-GB', { month: 'short' }))}${d.getMonth() === 0 || i === 0 ? ' ' + d.getFullYear() : ''}</text>`);
   }
-  const mark = (d, label, short, anchor, col, dash, line) => { const x = X(d), ty = line ? 15 : 33; parts.push(`<line x1="${x}" y1="${ty + 4}" x2="${x}" y2="${H - 24}" stroke="${col}" stroke-width="1.5"${dash ? ' stroke-dasharray="4 4"' : ''}/><text x="${anchor === 'end' ? x - 5 : x + 5}" y="${ty}" text-anchor="${anchor}" class="gl">${esc(narrow ? short : label)}</text>`); };
-  mark(T, 'Today', 'Today', 'start', 'var(--head)', false, true);
-  // too close to Today to fit its label on the left: the label moves up beside Today's, so neither line crosses it
-  const tight = X(CR15) - X(T) < 160;
-  mark(CR15, 'CR 15/2026 deadline', 'CR 15', tight || (AUDIT && AUDIT < CR15) ? 'start' : 'end', 'var(--mute)', true, tight);
-  if (AUDIT) mark(AUDIT, 'Audit', 'Audit', AUDIT < CR15 ? 'end' : 'start', 'var(--acc)', true);
+  const mark = (d, label, short, anchor, col, dash, ty) => { const x = X(d); parts.push(`<line x1="${x}" y1="${ty + 4}" x2="${x}" y2="${H - 24}" stroke="${col}" stroke-width="1.5"${dash ? ' stroke-dasharray="4 4"' : ''}/><text x="${anchor === 'end' ? x - 5 : x + 5}" y="${ty}" text-anchor="${anchor}" class="gl">${esc(narrow ? short : label)}</text>`); };
+  mark(T, 'Today', 'Today', 'start', 'var(--head)', false, 15);
+  mark(CR15, 'CR 15/2026 deadline', 'CR 15', crAnchor, 'var(--mute)', true, crY);
+  AL.forEach(l => mark(l.d, l.text, l.text, l.anchor, 'var(--acc)', true, l.ty));
   HITS = {};
   USED.forEach((R, gi) => {
     const yT = top + gi * rowH, y = narrow ? yT + rowH - 17 : yT + rowH / 2, ps = PL.filter(p => p.R === R);
@@ -274,7 +316,7 @@ function groups() {
     const ps = PL.filter(p => p.R === R).sort((a, b) => a.by - b.by || a.r.tag.localeCompare(b.r.tag));
     const lo = ps[0].by, hi = ps[ps.length - 1].by, now = ps.filter(p => p.state === 'now').length;
     const st = now ? 'now' : ps.some(p => p.state === 'soon') ? 'soon' : 'later';
-    const rows = ps.map(p => `<tr><td data-l="Tag" class="mono">${esc(p.r.tag)}</td><td data-l="Where">${esc(p.r.area || UNIT[p.r.unit])}</td><td data-l="Last calibrated" class="d">${esc(fmt(p.cal))}</td><td data-l="Register date" class="d">${esc(fmt(p.reg))}</td><td data-l="Calibrate by" class="d"><span class="chip ${p.state}">${esc(fmt(p.by))}</span>${p.pulled ? '<span class="flag">Pulled before the audit</span>' : ''}</td><td data-l="Then" class="d">${esc(fmt(p.then))}${p.wave ? `<span class="flag">Wave ${p.wave}</span>` : ''}</td><td data-l="Check">${p.r.flags.map(f => `<span class="flag">${esc(f)}</span>`).join('') || '<span style="color:var(--mute)">None</span>'}</td></tr>`).join('');
+    const rows = ps.map(p => `<tr><td data-l="Tag" class="mono">${esc(p.r.tag)}</td><td data-l="Where">${esc((MULTI ? SITE_NAME[p.r.site] + ', ' : '') + (p.r.area || UNIT[p.r.unit]))}</td><td data-l="Last calibrated" class="d">${esc(fmt(p.cal))}</td><td data-l="Register date" class="d">${esc(fmt(p.reg))}</td><td data-l="Calibrate by" class="d"><span class="chip ${p.state}">${esc(fmt(p.by))}</span>${p.pulled ? `<span class="flag">Pulled before the ${esc(MULTI ? SITE_NAME[p.r.site] + ' ' : '')}audit</span>` : ''}</td><td data-l="Then" class="d">${esc(fmt(p.then))}${p.wave ? `<span class="flag">Wave ${p.wave}</span>` : ''}</td><td data-l="Check">${p.r.flags.map(f => `<span class="flag">${esc(f)}</span>`).join('') || '<span style="color:var(--mute)">None</span>'}</td></tr>`).join('');
     return `<details class="grp" id="g-${R.id}"${open.has('g-' + R.id) ? ' open' : ''}><summary><span class="gn"><b>${esc(R.label)}</b><span>${esc(R.makes)}, ${esc(pl(ps.length, 'instrument'))}</span></span><span class="gc"><span class="cls">${esc(R.cls)}</span>${esc(CLS[R.cls])}</span><span class="gi"><s>12</s> → <b>${esc(R.cls === 'A' ? 'monthly' : months(R.start))}</b><small>${R.ceil > R.start ? `up to ${esc(months(R.ceil))} with a clean history` : 'no extension'}</small></span><span class="gd"><span class="chip ${st}">${esc(lo === hi ? fmt(lo) : `${fmtS(lo)} – ${fmt(hi)}`)}</span><small>${now ? `${now} past the interval` : 'within the interval'}</small></span></summary>
       <div class="gbody"><ul class="basis">${R.basis.map(([k, t, s]) => `<li><em>${esc(k)}</em><span>${esc(t)} ${srcLinks(s)}</span></li>`).join('')}</ul>
       <p class="gnote"><b>Between calibrations:</b> ${esc(R.checks)}</p>${R.note ? `<p class="gnote"><b>Note:</b> ${esc(R.note)}</p>` : ''}
@@ -295,7 +337,7 @@ const WEIGH = [
 ];
 $('#weigh').innerHTML = WEIGH.map(([h, t, s]) => `<div><h3>${esc(h)}</h3><p>${esc(t)} ${srcLinks(s)}</p></div>`).join('');
 $('#srcs').innerHTML = Object.values(SRC).filter(s => s[1]).map(([n, u]) => `<li><a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a></li>`).join('') + '<li>Calibration certificate validity report and its five research notes (project docs)</li>';
-$('#foot').textContent = `Dates are worked out today, ${fmt(T)}, from the ${OPTS.siteName || 'site'} register (${pl(ROWS.length, 'instrument')}). Suggested intervals are the report's synthesis, not quotations; where a maker publishes nothing, the page says so. The audit date is the one a quality engineer entered on the Overview.`;
+$('#foot').textContent = `Dates are worked out today, ${fmt(T)}, from the ${OPTS.siteName || 'site'} register${MULTI ? 's' : ''} (${pl(ROWS.length, 'instrument')}). Suggested intervals are the report's synthesis, not quotations; where a maker publishes nothing, the page says so. ${MULTI ? 'Each site\'s audit date is the one' : 'The audit date is the one'} a quality engineer or manager entered on the Overview.`;
 
 /* ---------- options ---------- */
 SEC.querySelectorAll('.opt').forEach(b => b.addEventListener('click', () => {
@@ -308,12 +350,14 @@ update();
 $('#optNote').textContent = NOTE.checks;
 function syncAudit() {
   const b = $('.opt[data-o="audit"]'); if (!b) return;
-  b.querySelector('.audl').textContent = AUDIT ? `Ready for the ${fmtS(AUDIT)} audit` : 'Ready for the audit (no date set)';
-  b.disabled = !AUDIT;
-  if (!AUDIT && OPT.audit) { OPT.audit = false; b.setAttribute('aria-pressed', 'false'); $('#optNote').textContent = ''; }
+  const list = auditList();
+  b.querySelector('.audl').textContent = !list.length ? 'Ready for the audit (no date set)'
+    : list.length === 1 ? `Ready for the ${MULTI ? list[0].name + ' ' : ''}${fmtS(list[0].d)} audit` : 'Ready for the audits';
+  b.disabled = !list.length;
+  if (!list.length && OPT.audit) { OPT.audit = false; b.setAttribute('aria-pressed', 'false'); $('#optNote').textContent = ''; }
 }
 syncAudit();
-AUDIT = OPTS.audit ? P(OPTS.audit) : null; syncAudit(); update();
+AUDITS = Object.fromEntries(OPTS.audits.map(a => [a.site, a.on ? P(a.on) : null])); syncAudit(); update();
 
 
 /* ---------- Claude: briefing and questions ---------- */
@@ -334,7 +378,7 @@ const KB = `- Certificates have no built-in validity. ISO/IEC 17025 7.8.4.3 forb
 - December cluster: Carbon Capture instruments calibrated in Dec 2025 fall due 4-18 Dec 2026; bringing some class P calibrations forward staggers future campaigns.
 - Failed as-found: out of service, window back to the last good check, impact by consequence (gas alarm history; PSV ±10% rule; MRV: notify verifier and Isometric; quality: check shipped CO2), record the decision, feed the interval rule.`;
 function context() {
-  const on = Object.keys(OPT).filter(k => OPT[k]).map(k => ({ checks: 'intermediate checks shown', stagger: 'December cluster staggered into waves of 8, 10 and 12 months', audit: 'calibrations pulled before the audit on ' + (AUDIT ? fmt(AUDIT) : 'no date set'), extend: 'next cycle shown after two clean as-found results' }[k]));
+  const on = Object.keys(OPT).filter(k => OPT[k]).map(k => ({ checks: 'intermediate checks shown', stagger: 'December cluster staggered into waves of 8, 10 and 12 months', audit: 'calibrations pulled before the audit on ' + (auditList().map(a => fmt(a.d)).join(', ') || 'no date set'), extend: 'next cycle shown after two clean as-found results' }[k]));
   const groupsTxt = RULES.map(R => { const ps = PL.filter(p => p.R === R); return `${R.label} | ${R.makes} | class ${R.cls} | ${ps.length} instruments | interval now ${R.cls === 'A' ? 'monthly field calibration' : R.start + ' months'}, next step ${R.step}, ceiling ${R.ceil} | ${ps.filter(p => p.state === 'now').length} past the interval`; }).join('\n');
   const regTxt = PL.map(p => `${p.r.tag} | ${p.r.type} | ${p.r.make} | ${p.R.cls} | ${UNIT[p.r.unit]}${p.r.area ? ', ' + p.r.area : ''} | ${p.r.range} ${p.r.units} | last ${fmt(p.cal)} | register due ${fmt(p.reg)} | calibrate by ${fmt(p.by)} | then ${fmt(p.then)}${p.r.flags.length ? ' | ' + p.r.flags.join('; ') : ''}`).join('\n');
   return `You advise the quality and maintenance leads of the Holcim CO2 capture and liquefaction plant in the UAE (a 44.01 project) on calibration planning. Today is ${fmt(T)}.

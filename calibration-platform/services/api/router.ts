@@ -3,7 +3,7 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import type { APIGatewayProxyEventV2WithJWTAuthorizer } from "aws-lambda";
 import { randomUUID } from "node:crypto";
 import { authorize, Forbidden } from "../shared/authz";
-import { ask, readTurns } from "../shared/ask";
+import { ask, readSites, readTurns } from "../shared/ask";
 import { approveReplacement, getCertificate, logEvent, promoteAfterScan } from "../shared/certificates";
 import { toCsv } from "../shared/csv";
 import { transaction, type Db } from "../shared/db";
@@ -518,7 +518,16 @@ const routes: Route[] = [
     const site = params.site;
     const turns = readTurns(body().messages);
     await authorize(who, "Read", { type: "Site", id: site, site });
-    const out = await ask((fn) => db(who, fn), site, todayInDubai(), turns);
+    const out = await ask((fn) => db(who, fn), [site], todayInDubai(), turns);
+    return json(200, out);
+  }],
+
+  // The same over several sites' registers together (the advisor with All sites chosen); each needs Read
+  ["POST", /^\/v1\/ask$/, async ({ who, body }) => {
+    const b = body();
+    const sites = readSites(b.sites), turns = readTurns(b.messages);
+    for (const site of sites) await authorize(who, "Read", { type: "Site", id: site, site });
+    const out = await ask((fn) => db(who, fn), sites, todayInDubai(), turns);
     return json(200, out);
   }],
 

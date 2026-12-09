@@ -3,7 +3,7 @@
  * (the calibration-validity report and its research notes, docs/reports and docs/research_notes) and from three
  * read-only tools over the register. It never receives names, emails or certificate files.
  */
-export const ASK_PROMPT_VERSION = "ask/2026-12-07";
+export const ASK_PROMPT_VERSION = "ask/2026-12-09";
 
 /** The report's findings, condensed; every line ends with its source in brackets. */
 export const KNOWLEDGE = `- Certificates have no built-in validity. ISO/IEC 17025 7.8.4.3 forbids a lab recommending an interval unless agreed with the customer. ILAC-G24:2022 and ISO 9001 7.1.5.2 put the interval on the owner, justified by risk and revised with as-found data. [ISO/IEC 17025; ILAC-G24]
@@ -38,7 +38,7 @@ ${KNOWLEDGE}`;
 export const ASK_TOOLS = [
   {
     name: "changes_since",
-    description: "Changes to the register since a date: calibrations recorded, certificates uploaded, approved or rejected, details edited, reviews closed and audit-date changes, newest first. Returns at most 50 entries with tag, kind, date and result.",
+    description: "Changes to the register since a date: calibrations recorded, certificates uploaded, approved or rejected, details edited, reviews closed and audit-date changes, newest first. Returns at most 50 entries with site, tag, kind, date and result.",
     input_schema: {
       type: "object" as const,
       properties: { since: { type: "string", description: "A date like 2026-12-01" } },
@@ -48,7 +48,7 @@ export const ASK_TOOLS = [
   },
   {
     name: "instruments_due",
-    description: "Instruments whose calibration is due between two dates (inclusive), earliest first, with tag, type, class, unit, area, due date and whether a current certificate is on file. Use from = 2000-01-01 to include overdue instruments. Returns at most 150.",
+    description: "Instruments whose calibration is due between two dates (inclusive), earliest first, with site, tag, type, class, unit, area, due date and whether a current certificate is on file. Use from = 2000-01-01 to include overdue instruments. Returns at most 150.",
     input_schema: {
       type: "object" as const,
       properties: {
@@ -61,7 +61,7 @@ export const ASK_TOOLS = [
   },
   {
     name: "audit_plan",
-    description: "The site's audit date and type as a quality engineer or manager entered them, and the latest weekly plan toward it: campaign dates and readiness on audit day with and without the plan.",
+    description: "For each site, its audit date and type as a quality engineer or manager entered them, and the latest weekly plan toward it: campaign dates and readiness on audit day with and without the plan.",
     input_schema: { type: "object" as const, properties: {}, additionalProperties: false },
   },
 ];

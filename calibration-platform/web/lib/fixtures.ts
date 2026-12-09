@@ -40,8 +40,9 @@ function parseCsv(text: string): string[][] {
   return rows.filter((r) => r.some((c) => c.trim()));
 }
 
-let seq = 0;
-const uuid = () => `00000000-0000-4000-8000-${String(++seq).padStart(12, "0")}`;
+// the counter lives on globalThis with the data, so a hot reload of this file never hands out an id already in use
+const ids = globalThis as unknown as { __calibSeq?: number };
+const uuid = () => `00000000-0000-4000-8000-${String((ids.__calibSeq = (ids.__calibSeq ?? 0) + 1)).padStart(12, "0")}`;
 const at = (day: string, hm = "09:00") => `${day}T${hm}:00.000+04:00`;
 
 function seed() {
@@ -138,6 +139,11 @@ export function fixtureUpload(id: string, bytes: Uint8Array): boolean {
   db().files.set(id, bytes);
   return true;
 }
+
+const sampleAnswer = (sites: string[]) => json(200, {
+  answer: `This is the local sample mode, so Claude is not called. In test and prod the question goes to Claude Opus 5.5 on Bedrock in London (on dev, Claude Haiku 4.5 for now), which reads the ${sites.join(" and ")} register${sites.length > 1 ? "s" : ""} through three read-only tools and names its sources. [Sample]`,
+  model: "fixtures",
+});
 
 export async function fixtureApi(p: string, init: RequestInit): Promise<Response> {
   const who = await me(), has = (...roles: Role[]) => roles.some((r) => who.roles.includes(r));
@@ -328,9 +334,12 @@ export async function fixtureApi(p: string, init: RequestInit): Promise<Response
       return json(200, { events, imported: imports.length ? { instruments: imports.length, at: imports[0].occurred_at } : null });
     }
     if (method === "GET" && r.rest === "/recommendation") return json(200, { recommendation: null, briefing: null });
-    if (method === "POST" && r.rest === "/ask") {
-      return json(200, { answer: "This is the local sample mode, so Claude is not called. In test and prod the question goes to Claude Opus 5.5 on Bedrock in London (on dev, Claude Haiku 4.5 for now), which reads the register through three read-only tools and names its sources. [Sample]", model: "fixtures" });
-    }
+    if (method === "POST" && r.rest === "/ask") return sampleAnswer([site]);
+  }
+  if (method === "POST" && url.pathname === "/v1/ask") {
+    const sites = Array.isArray(body.sites) ? body.sites.map(String) : [];
+    if (!sites.length || sites.some((x: string) => !who.sites.includes(x))) return no("Read");
+    return sampleAnswer(sites);
   }
   if (method === "GET" && url.pathname === "/v1/export") {
     const site = url.searchParams.get("site");

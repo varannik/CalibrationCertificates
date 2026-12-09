@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { AnthropicBedrock } from "@anthropic-ai/bedrock-sdk";
-import { modelFailure, readTurns } from "../shared/ask";
+import { modelFailure, readSites, readTurns } from "../shared/ask";
 
 const bedrock = (status: number, message: string) => AnthropicBedrock.APIError.generate(status, { message }, message, new Headers());
 
@@ -31,5 +31,17 @@ describe("readTurns", () => {
 
   it("refuses a conversation that ends on the advisor's answer", () => {
     assert.throws(() => readTurns([{ role: "user", content: "Hi" }, { role: "assistant", content: "Hello" }]), /last message/);
+  });
+});
+
+describe("readSites", () => {
+  it("takes one to ten site ids, each once", () => {
+    assert.deepEqual(readSites(["holcim", "fujairah", "holcim"]), ["holcim", "fujairah"]);
+  });
+
+  it("refuses no sites, too many, or anything that is not a site id", () => {
+    for (const bad of [undefined, [], "holcim", Array(11).fill("holcim"), ["holcim", "x' or 1=1"], ["Holcim"], [3]]) {
+      assert.throws(() => readSites(bad), /sites must be/, JSON.stringify(bad));
+    }
   });
 });
